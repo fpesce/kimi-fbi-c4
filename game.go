@@ -27,7 +27,15 @@ type Reader interface {
 
 // Game represents the mutable state of a Connect Four match.
 // The zero value is a fresh match with Player1 to move.
-type Game struct{}
+type Game struct {
+	board [boardRows][boardCols]Player
+	moves int
+}
+
+// NewGame creates and returns a pointer to a fresh Game.
+func NewGame() *Game {
+	return &Game{}
+}
 
 // ValidMoves returns a new slice containing the columns available for play.
 func (g *Game) ValidMoves() []int {
@@ -36,10 +44,13 @@ func (g *Game) ValidMoves() []int {
 
 // CurrentPlayer returns the player whose turn it is.
 func (g *Game) CurrentPlayer() Player {
-	return None
+	if g.moves%2 == 0 {
+		return Player1
+	}
+	return Player2
 }
 
 // Grid returns a value copy of the board.
 func (g *Game) Grid() [boardRows][boardCols]Player {
-	return [boardRows][boardCols]Player{}
+	return g.board
 }
