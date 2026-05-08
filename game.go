@@ -16,8 +16,11 @@ const (
 )
 
 const (
-	boardRows = 6
-	boardCols = 7
+	boardRows     = 6
+	boardCols     = 7
+	targetConnect = 4
+	totalCells    = boardRows * boardCols
+	deltaUp       = -1
 )
 
 // Reader is the minimal read-only surface the AI package consumes.
@@ -80,4 +83,83 @@ func (g *Game) CurrentPlayer() Player {
 // Grid returns a value copy of the board.
 func (g *Game) Grid() [boardRows][boardCols]Player {
 	return g.board
+}
+
+// Result scans the board for a winning line of four discs and checks for a draw.
+// It returns the winning player and true when the game has ended.
+// If the board is full with no winner, it returns (None, true).
+func (g *Game) Result() (Player, bool) {
+	if winner := g.checkHorizontal(); winner != None {
+		return winner, true
+	}
+	if winner := g.checkVertical(); winner != None {
+		return winner, true
+	}
+	if winner := g.checkDiagonalDownRight(); winner != None {
+		return winner, true
+	}
+	if winner := g.checkDiagonalUpRight(); winner != None {
+		return winner, true
+	}
+	if g.moves == totalCells {
+		return None, true
+	}
+	return None, false
+}
+
+func (g *Game) checkHorizontal() Player {
+	for r := 0; r < boardRows; r++ {
+		for c := 0; c <= boardCols-targetConnect; c++ {
+			if winner := g.matchLine(r, c, 0, 1); winner != None {
+				return winner
+			}
+		}
+	}
+	return None
+}
+
+func (g *Game) checkVertical() Player {
+	for r := 0; r <= boardRows-targetConnect; r++ {
+		for c := 0; c < boardCols; c++ {
+			if winner := g.matchLine(r, c, 1, 0); winner != None {
+				return winner
+			}
+		}
+	}
+	return None
+}
+
+func (g *Game) checkDiagonalDownRight() Player {
+	for r := 0; r <= boardRows-targetConnect; r++ {
+		for c := 0; c <= boardCols-targetConnect; c++ {
+			if winner := g.matchLine(r, c, 1, 1); winner != None {
+				return winner
+			}
+		}
+	}
+	return None
+}
+
+func (g *Game) checkDiagonalUpRight() Player {
+	for r := targetConnect - 1; r < boardRows; r++ {
+		for c := 0; c <= boardCols-targetConnect; c++ {
+			if winner := g.matchLine(r, c, deltaUp, 1); winner != None {
+				return winner
+			}
+		}
+	}
+	return None
+}
+
+func (g *Game) matchLine(r, c, dr, dc int) Player {
+	p := g.board[r][c]
+	if p == None {
+		return None
+	}
+	for i := 1; i < targetConnect; i++ {
+		if g.board[r+i*dr][c+i*dc] != p {
+			return None
+		}
+	}
+	return p
 }

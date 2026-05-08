@@ -282,3 +282,239 @@ func TestValidMovesOrder(t *testing.T) {
 		}
 	}
 }
+
+const (
+	winLength     = 4
+	fullBoardSize = boardRows * boardCols
+)
+
+// TestResultNewGame verifies that a fresh game reports no winner and not over.
+func TestResultNewGame(t *testing.T) {
+	var g Game
+	winner, over := g.Result()
+	if winner != None {
+		t.Errorf("new game: winner = %v, want None", winner)
+	}
+	if over {
+		t.Error("new game: over = true, want false")
+	}
+}
+
+// TestHorizontalWinLeftEdge verifies a horizontal win starting at column 0.
+func TestHorizontalWinLeftEdge(t *testing.T) {
+	var g Game
+	_ = g.Drop(0)             // P1 -> (5,0)
+	_ = g.Drop(boardCols - 1) // P2 -> (5,6)
+	_ = g.Drop(1)             // P1 -> (5,1)
+	_ = g.Drop(boardCols - 1) // P2 -> (4,6)
+	_ = g.Drop(2)             // P1 -> (5,2)
+	_ = g.Drop(boardCols - 1) // P2 -> (3,6)
+	_ = g.Drop(boardCols / 2) // P1 -> (5,3) — four in a row.
+	winner, over := g.Result()
+	if winner != Player1 {
+		t.Errorf("horizontal left edge: winner = %v, want Player1", winner)
+	}
+	if !over {
+		t.Error("horizontal left edge: over = false, want true")
+	}
+}
+
+// TestHorizontalWinRightEdge verifies a horizontal win ending at the last column.
+func TestHorizontalWinRightEdge(t *testing.T) {
+	var g Game
+	_ = g.Drop(boardCols / 2) // P1 -> (5,3)
+	_ = g.Drop(0)             // P2 -> (5,0)
+	_ = g.Drop(winLength)     // P1 -> (5,4)
+	_ = g.Drop(0)             // P2 -> (4,0)
+	_ = g.Drop(boardCols - 2) // P1 -> (5,5)
+	_ = g.Drop(0)             // P2 -> (3,0)
+	_ = g.Drop(boardCols - 1) // P1 -> (5,6) — four in a row.
+	winner, over := g.Result()
+	if winner != Player1 {
+		t.Errorf("horizontal right edge: winner = %v, want Player1", winner)
+	}
+	if !over {
+		t.Error("horizontal right edge: over = false, want true")
+	}
+}
+
+// TestVerticalWin verifies a vertical win in a single column.
+func TestVerticalWin(t *testing.T) {
+	var g Game
+	_ = g.Drop(0)             // P1 -> (5,0)
+	_ = g.Drop(boardCols - 1) // P2 -> (5,6)
+	_ = g.Drop(0)             // P1 -> (4,0)
+	_ = g.Drop(boardCols - 1) // P2 -> (4,6)
+	_ = g.Drop(0)             // P1 -> (3,0)
+	_ = g.Drop(boardCols - 1) // P2 -> (3,6)
+	_ = g.Drop(0)             // P1 -> (2,0) — four in a column.
+	winner, over := g.Result()
+	if winner != Player1 {
+		t.Errorf("vertical win: winner = %v, want Player1", winner)
+	}
+	if !over {
+		t.Error("vertical win: over = false, want true")
+	}
+}
+
+// TestDiagonalUpRightWin verifies an ascending-diagonal (/) win.
+func TestDiagonalUpRightWin(t *testing.T) {
+	var g Game
+	_ = g.Drop(0)             // P1 -> (5,0)
+	_ = g.Drop(1)             // P2 -> (5,1)
+	_ = g.Drop(1)             // P1 -> (4,1)
+	_ = g.Drop(2)             // P2 -> (5,2)
+	_ = g.Drop(2)             // P1 -> (4,2)
+	_ = g.Drop(boardCols / 2) // P2 -> (5,3)
+	_ = g.Drop(boardCols / 2) // P1 -> (4,3)
+	_ = g.Drop(boardCols - 1) // P2 -> (5,6)
+	_ = g.Drop(2)             // P1 -> (3,2)
+	_ = g.Drop(boardCols / 2) // P2 -> (3,3)
+	_ = g.Drop(boardCols / 2) // P1 -> (2,3) — ascending diagonal.
+	winner, over := g.Result()
+	if winner != Player1 {
+		t.Errorf("diagonal up-right: winner = %v, want Player1", winner)
+	}
+	if !over {
+		t.Error("diagonal up-right: over = false, want true")
+	}
+}
+
+// TestDiagonalDownRightWin verifies a descending-diagonal (\) win.
+func TestDiagonalDownRightWin(t *testing.T) {
+	var g Game
+	_ = g.Drop(boardCols - 1) // P1 -> (5,6)
+	_ = g.Drop(boardCols - 2) // P2 -> (5,5)
+	_ = g.Drop(boardCols - 2) // P1 -> (4,5)
+	_ = g.Drop(winLength)     // P2 -> (5,4)
+	_ = g.Drop(winLength)     // P1 -> (4,4)
+	_ = g.Drop(boardCols / 2) // P2 -> (5,3)
+	_ = g.Drop(boardCols / 2) // P1 -> (4,3)
+	_ = g.Drop(0)             // P2 -> (5,0)
+	_ = g.Drop(winLength)     // P1 -> (3,4)
+	_ = g.Drop(0)             // P2 -> (4,0)
+	_ = g.Drop(boardCols / 2) // P1 -> (3,3)
+	_ = g.Drop(0)             // P2 -> (3,0)
+	_ = g.Drop(boardCols / 2) // P1 -> (2,3) — descending diagonal.
+	winner, over := g.Result()
+	if winner != Player1 {
+		t.Errorf("diagonal down-right: winner = %v, want Player1", winner)
+	}
+	if !over {
+		t.Error("diagonal down-right: over = false, want true")
+	}
+}
+
+// TestDrawFullBoard verifies that a completely filled board with no winner is a draw.
+func TestDrawFullBoard(t *testing.T) {
+	var g Game
+	// Fill the board with a pattern that avoids any four-in-a-row.
+	for c := 0; c < boardCols; c++ {
+		for r := 0; r < boardRows; r++ {
+			if (r/2+c)%2 == 0 {
+				g.board[r][c] = Player1
+			} else {
+				g.board[r][c] = Player2
+			}
+		}
+	}
+	g.moves = fullBoardSize
+	winner, over := g.Result()
+	if winner != None {
+		t.Errorf("full board: winner = %v, want None", winner)
+	}
+	if !over {
+		t.Error("full board: over = false, want true")
+	}
+}
+
+// TestWinDoesNotRequireFullBoard verifies the game ends as soon as four connect.
+func TestWinDoesNotRequireFullBoard(t *testing.T) {
+	var g Game
+	_ = g.Drop(0)             // P1
+	_ = g.Drop(boardCols - 1) // P2
+	_ = g.Drop(1)             // P1
+	_ = g.Drop(boardCols - 1) // P2
+	_ = g.Drop(2)             // P1
+	_ = g.Drop(boardCols - 1) // P2
+	_ = g.Drop(boardCols / 2) // P1 wins horizontally with only 7 moves total.
+	if g.moves >= fullBoardSize {
+		t.Fatalf("setup error: expected moves < %d, got %d", fullBoardSize, g.moves)
+	}
+	winner, over := g.Result()
+	if winner != Player1 {
+		t.Errorf("early win: winner = %v, want Player1", winner)
+	}
+	if !over {
+		t.Error("early win: over = false, want true")
+	}
+}
+
+// TestThreeInARowNotAWin verifies that exactly three in a row does not end the game.
+func TestThreeInARowNotAWin(t *testing.T) {
+	var g Game
+	_ = g.Drop(0)             // P1
+	_ = g.Drop(boardCols - 1) // P2
+	_ = g.Drop(1)             // P1
+	_ = g.Drop(boardCols - 1) // P2
+	_ = g.Drop(2)             // P1 — three in a row, not four.
+	winner, over := g.Result()
+	if winner != None {
+		t.Errorf("three in a row: winner = %v, want None", winner)
+	}
+	if over {
+		t.Error("three in a row: over = true, want false")
+	}
+}
+
+// TestResultDoesNotMutate verifies that calling Result leaves Game state unchanged.
+func TestResultDoesNotMutate(t *testing.T) {
+	var g Game
+	_ = g.Drop(0)
+	_ = g.Drop(1)
+
+	before := g.Grid()
+	beforeMoves := g.moves
+	beforePlayer := g.CurrentPlayer()
+
+	w1, o1 := g.Result()
+	w2, o2 := g.Result()
+
+	if w1 != w2 || o1 != o2 {
+		t.Errorf("Result() inconsistent: first (%v,%v) second (%v,%v)", w1, o1, w2, o2)
+	}
+	if g.Grid() != before {
+		t.Error("Result() mutated the board")
+	}
+	if g.moves != beforeMoves {
+		t.Errorf("Result() mutated moves: %d, want %d", g.moves, beforeMoves)
+	}
+	if g.CurrentPlayer() != beforePlayer {
+		t.Errorf("Result() mutated current player: %v, want %v", g.CurrentPlayer(), beforePlayer)
+	}
+}
+
+// TestResultAfterWinRemainsOver verifies that once a win is present,
+// Result continues to report the same winner.
+func TestResultAfterWinRemainsOver(t *testing.T) {
+	var g Game
+	_ = g.Drop(0)             // P1
+	_ = g.Drop(boardCols - 1) // P2
+	_ = g.Drop(1)             // P1
+	_ = g.Drop(boardCols - 1) // P2
+	_ = g.Drop(2)             // P1
+	_ = g.Drop(boardCols - 1) // P2
+	_ = g.Drop(boardCols / 2) // P1 wins.
+
+	w1, o1 := g.Result()
+	w2, o2 := g.Result()
+	if !o1 {
+		t.Fatal("expected game to be over after win setup")
+	}
+	if w1 != Player1 {
+		t.Fatalf("expected winner Player1, got %v", w1)
+	}
+	if w2 != w1 || o2 != o1 {
+		t.Errorf("second Result() = (%v,%v), want (%v,%v)", w2, o2, w1, o1)
+	}
+}
