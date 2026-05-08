@@ -1,0 +1,2 @@
+# Step 2: AI Engine Package
+Implement the connect4/ai package: define the Engine struct with configurable MaxDepth and a ChooseMove method that operates against the connect4.Reader interface. Implement depth-limited minimax search with alpha-beta pruning and a heuristic scorer that evaluates three-in-a-row threats, two-in-a-row potential, and opponent blocking. Return errors for search failures rather than panicking.

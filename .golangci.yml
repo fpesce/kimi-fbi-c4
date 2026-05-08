@@ -1,0 +1,34 @@
+version: 2
+linters:
+  enable:
+    - errcheck
+    - gocritic
+    - gosec
+    - govet
+    - revive
+    - unconvert
+    - errorlint
+    - wrapcheck
+    - mnd
+    - gocognit
+    - nolintlint
+    - thelper
+    - gochecknoglobals
+    - gochecknoinits
+formatters:
+  enable:
+    - gofumpt
+linters-settings:
+  nolintlint:
+    require-explanation: true
+    require-specific: true
+  gocognit:
+    min-complexity: 35
+  mnd:
+    ignored-numbers: ['0','1','2']
+    ignored-functions: ['make','cap','len']
+issues:
+  exclude-rules:
+    - path: .*_test\.go
+      linters:
+        - gosec
