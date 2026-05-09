@@ -4,8 +4,10 @@ import (
 	"connect4-go"
 	"connect4-go/ai"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
+	"strings"
 )
 
 // RunConfig holds CLI-mapped settings for a game session.
@@ -317,4 +319,73 @@ func isInputClosed(err error) bool {
 	}
 	msg := err.Error()
 	return msg == "input closed, game over"
+}
+
+// run processes CLI arguments and returns an exit code. It returns 0 for early
+// exits such as --help or --version, 2 for configuration errors, and a negative
+// sentinel when parsing succeeds so that normal execution may continue.
+func run(stdin io.Reader, stdout, stderr io.Writer, args []string) int {
+	_ = stdin
+
+	fs := flag.NewFlagSet("connect4", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+
+	var (
+		showHelp    bool
+		showVersion bool
+		ai          bool
+		verbose     bool
+		color       bool
+		noColor     bool
+		depth       int
+	)
+
+	fs.BoolVar(&showHelp, "help", false, "Show this help message and exit")
+	fs.BoolVar(&showVersion, "version", false, "Show version and exit")
+	fs.BoolVar(&ai, "ai", false, "Start single-player game vs AI")
+	fs.IntVar(&depth, "depth", defaultSearchDepth, "AI search depth")
+	fs.BoolVar(&verbose, "verbose", false, "Show AI evaluation details")
+	fs.BoolVar(&color, "color", false, "Force color output")
+	fs.BoolVar(&noColor, "no-color", false, "Disable color output")
+
+	fs.Usage = func() {
+		_, _ = fmt.Fprint(stdout, helpText)
+	}
+
+	if err := fs.Parse(args); err != nil {
+		msg := err.Error()
+		if strings.HasPrefix(msg, "flag provided but not defined: ") {
+			flagName := strings.TrimPrefix(msg, "flag provided but not defined: ")
+			original := flagName
+			for _, a := range args {
+				trimmed := strings.TrimLeft(a, "-")
+				if trimmed == flagName[1:] && strings.HasPrefix(a, "-") {
+					original = a
+					break
+				}
+			}
+			formatted := fmt.Sprintf("connect4: unknown flag %s\nRun 'connect4 --help' for usage.\n", original)
+			_, _ = fmt.Fprint(stderr, formatted)
+			return exitErrConfig
+		}
+		_, _ = fmt.Fprintln(stderr, msg)
+		return exitErrConfig
+	}
+
+	if showHelp {
+		fs.Usage()
+		return 0
+	}
+
+	if showVersion {
+		_, _ = fmt.Fprintln(stdout, "connect4 1.0.0")
+		return 0
+	}
+
+	if depth < minSearchDepth || depth > maxSearchDepth {
+		_, _ = fmt.Fprintf(stderr, "connect4: invalid depth %d: depth must be between %d and %d\n", depth, minSearchDepth, maxSearchDepth)
+		return exitErrConfig
+	}
+
+	return continueCode
 }

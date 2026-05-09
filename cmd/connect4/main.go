@@ -154,6 +154,8 @@ func isStdoutTerminal() bool {
 	return false
 }
 
+const continueCode = -1
+
 // realMain contains the core application logic so it can be tested without
 // calling os.Exit. It returns an integer exit code: 0 for success, 1 for
 // runtime errors, and 2 for configuration or flag errors.

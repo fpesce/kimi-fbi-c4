@@ -7,6 +7,11 @@ import (
 	"testing"
 )
 
+const (
+	testDepthLow  = 3
+	testDepthHigh = 7
+)
+
 // requireString fails the test if haystack does not contain needle.
 func requireString(t *testing.T, haystack, needle, label string) {
 	t.Helper()
@@ -34,8 +39,8 @@ func TestParseFlagsRun_NoArgs(t *testing.T) {
 	if cfg.Mode != 0 {
 		t.Errorf("Mode: got %d, want 0", cfg.Mode)
 	}
-	if cfg.Depth != defaultDepth {
-		t.Errorf("Depth: got %d, want %d", cfg.Depth, defaultDepth)
+	if cfg.Depth != defaultSearchDepth {
+		t.Errorf("Depth: got %d, want %d", cfg.Depth, defaultSearchDepth)
 	}
 	if cfg.Verbose {
 		t.Error("expected Verbose=false")
@@ -123,8 +128,8 @@ func TestParseFlagsRun_AI(t *testing.T) {
 	if cfg.Mode != menuChoiceSinglePlayer {
 		t.Errorf("Mode: got %d, want %d", cfg.Mode, menuChoiceSinglePlayer)
 	}
-	if cfg.Depth != defaultDepth {
-		t.Errorf("Depth: got %d, want %d", cfg.Depth, defaultDepth)
+	if cfg.Depth != defaultSearchDepth {
+		t.Errorf("Depth: got %d, want %d", cfg.Depth, defaultSearchDepth)
 	}
 }
 
@@ -139,7 +144,7 @@ func TestParseFlagsRun_DepthValid(t *testing.T) {
 		depth int
 	}{
 		{"minimum depth", []string{"connect4", "--ai", "--depth", fmt.Sprint(minSearchDepth)}, minSearchDepth},
-		{"default depth explicit", []string{"connect4", "--ai", "--depth", fmt.Sprint(defaultDepth)}, defaultDepth},
+		{"default depth explicit", []string{"connect4", "--ai", "--depth", fmt.Sprint(defaultSearchDepth)}, defaultSearchDepth},
 		{"maximum depth", []string{"connect4", "--ai", "--depth", fmt.Sprint(maxSearchDepth)}, maxSearchDepth},
 		{"equals syntax", []string{"connect4", "--ai", fmt.Sprintf("--depth=%d", testDepthLow)}, testDepthLow},
 	}
