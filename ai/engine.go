@@ -42,23 +42,18 @@ func (e *Engine) ChooseMove(r connect4.Reader) (int, error) {
 		return 0, errors.New("ai: no valid moves")
 	}
 
+	if _, over := isTerminal(r.Grid()); over {
+		return 0, errors.New("ai: game is already over")
+	}
+
 	e.nodesExplored = 0
 
 	rootPlayer := r.CurrentPlayer()
-	grid := r.Grid()
-
-	bestScore := -scoreInf
-	bestCol := moves[0]
-	for _, col := range moves {
-		newGrid := simulateMove(grid, col, rootPlayer)
-		score, _ := e.alphabeta(newGrid, e.MaxDepth-1, -scoreInf, scoreInf, false, rootPlayer)
-		if score > bestScore {
-			bestScore = score
-			bestCol = col
-		}
+	_, col := e.alphabeta(r.Grid(), e.MaxDepth, -scoreInf, scoreInf, true, rootPlayer)
+	if col < 0 || col >= aiBoardCols {
+		return 0, errors.New("ai: no valid moves")
 	}
-
-	return bestCol, nil
+	return col, nil
 }
 
 // alphabeta implements a depth-limited minimax search with alpha-beta pruning.
@@ -67,16 +62,17 @@ func (e *Engine) ChooseMove(r connect4.Reader) (int, error) {
 func (e *Engine) alphabeta(grid [aiBoardRows][aiBoardCols]connect4.Player, depth int, alpha, beta int, maximizing bool, rootPlayer connect4.Player) (int, int) {
 	e.nodesExplored++
 
-	w := winner(grid)
-	if w != connect4.None {
-		if w == rootPlayer {
-			return winScore, 0
-		}
-		return -winScore, 0
+	w, over := isTerminal(grid)
+	if over {
+		return terminalScore(w, rootPlayer), 0
+	}
+
+	if depth == 0 {
+		return evaluateHeuristic(grid, rootPlayer), 0
 	}
 
 	moves := validMoves(grid)
-	if len(moves) == 0 || depth == 0 {
+	if len(moves) == 0 {
 		return evaluateHeuristic(grid, rootPlayer), 0
 	}
 
@@ -86,29 +82,56 @@ func (e *Engine) alphabeta(grid [aiBoardRows][aiBoardCols]connect4.Player, depth
 	}
 
 	if maximizing {
-		bestScore := -scoreInf
-		bestCol := moves[0]
-		for _, col := range moves {
-			newGrid := simulateMove(grid, col, player)
-			score, _ := e.alphabeta(newGrid, depth-1, alpha, beta, false, rootPlayer)
-			if score > bestScore {
-				bestScore = score
-				bestCol = col
-			}
-			if bestScore >= beta {
-				break
-			}
-			if bestScore > alpha {
-				alpha = bestScore
-			}
-		}
-		return bestScore, bestCol
+		return e.maximize(grid, depth, alpha, beta, player, rootPlayer, moves)
 	}
+	return e.minimize(grid, depth, alpha, beta, player, rootPlayer, moves)
+}
 
+// terminalScore returns the minimax score for a finished position from
+// rootPlayer's perspective.
+func terminalScore(winner, rootPlayer connect4.Player) int {
+	if winner == rootPlayer {
+		return winScore
+	}
+	if winner == connect4.None {
+		return 0
+	}
+	return -winScore
+}
+
+// maximize runs the maximizing loop of the alphabeta search.
+func (e *Engine) maximize(grid [aiBoardRows][aiBoardCols]connect4.Player, depth, alpha, beta int, player, rootPlayer connect4.Player, moves []int) (int, int) {
+	bestScore := -scoreInf
+	bestCol := moves[0]
+	for _, col := range moves {
+		newGrid, err := simulateMove(grid, col, player)
+		if err != nil {
+			continue
+		}
+		score, _ := e.alphabeta(newGrid, depth-1, alpha, beta, false, rootPlayer)
+		if score > bestScore {
+			bestScore = score
+			bestCol = col
+		}
+		if bestScore >= beta {
+			break
+		}
+		if bestScore > alpha {
+			alpha = bestScore
+		}
+	}
+	return bestScore, bestCol
+}
+
+// minimize runs the minimizing loop of the alphabeta search.
+func (e *Engine) minimize(grid [aiBoardRows][aiBoardCols]connect4.Player, depth, alpha, beta int, player, rootPlayer connect4.Player, moves []int) (int, int) {
 	bestScore := scoreInf
 	bestCol := moves[0]
 	for _, col := range moves {
-		newGrid := simulateMove(grid, col, player)
+		newGrid, err := simulateMove(grid, col, player)
+		if err != nil {
+			continue
+		}
 		score, _ := e.alphabeta(newGrid, depth-1, alpha, beta, true, rootPlayer)
 		if score < bestScore {
 			bestScore = score
@@ -125,16 +148,16 @@ func (e *Engine) alphabeta(grid [aiBoardRows][aiBoardCols]connect4.Player, depth
 }
 
 // simulateMove returns a new grid with the player's disc placed in the
-// lowest empty row of the chosen column. If the column is full the grid
-// is returned unchanged.
-func simulateMove(grid [aiBoardRows][aiBoardCols]connect4.Player, col int, player connect4.Player) [aiBoardRows][aiBoardCols]connect4.Player {
+// lowest empty row of the chosen column. If the column is full an error
+// is returned and the grid is returned unchanged.
+func simulateMove(grid [aiBoardRows][aiBoardCols]connect4.Player, col int, player connect4.Player) ([aiBoardRows][aiBoardCols]connect4.Player, error) {
 	for r := aiBoardRows - 1; r >= deltaNone; r-- {
 		if grid[r][col] == connect4.None {
 			grid[r][col] = player
-			return grid
+			return grid, nil
 		}
 	}
-	return grid
+	return grid, errors.New("ai: column is full")
 }
 
 // validMoves returns a slice of column indices where the top cell is empty.
@@ -146,6 +169,20 @@ func validMoves(grid [aiBoardRows][aiBoardCols]connect4.Player) []int {
 		}
 	}
 	return moves
+}
+
+// isTerminal reports whether the game has ended. It returns the winner,
+// or None if the game is a draw, and a boolean that is true when the
+// game is over.
+func isTerminal(grid [aiBoardRows][aiBoardCols]connect4.Player) (connect4.Player, bool) {
+	w := winner(grid)
+	if w != connect4.None {
+		return w, true
+	}
+	if len(validMoves(grid)) == 0 {
+		return connect4.None, true
+	}
+	return connect4.None, false
 }
 
 // winner returns the player that has formed a line of four, or None if
