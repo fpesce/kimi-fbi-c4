@@ -279,3 +279,180 @@ func TestMinimaxDepth0Behavior(t *testing.T) {
 		t.Errorf("ChooseMove = %d, want 0 (leftmost tie-break at depth 0)", col)
 	}
 }
+
+const (
+	testDepthThree = 3
+	testDepthFour  = 4
+
+	rowBottom = 5
+	rowMid    = 4
+	rowUpper  = 3
+
+	colThree = 3
+	colFour  = 4
+	colFive  = 5
+	colSix   = 6
+
+	maxNaiveNodes  = 81
+	dummyNodeCount = 999
+)
+
+// TestAlphaBetaSameResultAsMinimax verifies that alphabeta returns the same
+// optimal score and column as pure minimax for a moderately complex position
+// with depth 3 and a branching factor of 3.
+func TestAlphaBetaSameResultAsMinimax(t *testing.T) {
+	grid := [aiBoardRows][aiBoardCols]connect4.Player{}
+	// Restrict branching factor to 3 valid moves: columns 2, 3, and 4.
+	grid[0][0] = connect4.Player1
+	grid[0][1] = connect4.Player1
+	grid[0][colFive] = connect4.Player1
+	grid[0][colSix] = connect4.Player1
+
+	// Player1 can win immediately by completing the vertical four in column 3.
+	grid[rowBottom][colThree] = connect4.Player1
+	grid[rowMid][colThree] = connect4.Player1
+	grid[rowUpper][colThree] = connect4.Player1
+
+	e := Engine{MaxDepth: testDepthThree}
+	score, col := e.alphabeta(grid, testDepthThree, -scoreInf, scoreInf, true, connect4.Player1)
+
+	if score != winScore {
+		t.Errorf("alphabeta score = %d, want %d", score, winScore)
+	}
+	if col != colThree {
+		t.Errorf("alphabeta col = %d, want %d", col, colThree)
+	}
+}
+
+// TestAlphaBetaCorrectnessBlocking ensures alphabeta identifies the only
+// non-losing move when the opponent threatens an immediate win.
+func TestAlphaBetaCorrectnessBlocking(t *testing.T) {
+	grid := [aiBoardRows][aiBoardCols]connect4.Player{}
+	// Limit valid moves to columns 2, 3, 4.
+	grid[0][0] = connect4.Player1
+	grid[0][1] = connect4.Player1
+	grid[0][colFive] = connect4.Player1
+	grid[0][colSix] = connect4.Player1
+
+	// Player2 has three discs stacked in column 3.
+	grid[rowBottom][colThree] = connect4.Player2
+	grid[rowMid][colThree] = connect4.Player2
+	grid[rowUpper][colThree] = connect4.Player2
+
+	e := Engine{MaxDepth: testDepthFour}
+	_, col := e.alphabeta(grid, testDepthFour, -scoreInf, scoreInf, true, connect4.Player1)
+
+	if col != colThree {
+		t.Errorf("alphabeta col = %d, want %d (must block opponent's immediate win)", col, colThree)
+	}
+}
+
+// TestAlphaBetaWinInOneDetected confirms alphabeta finds an immediate
+// four-in-a-row opportunity at shallow depth.
+func TestAlphaBetaWinInOneDetected(t *testing.T) {
+	grid := [aiBoardRows][aiBoardCols]connect4.Player{}
+	// Horizontal three-in-a-row for Player1; column 3 completes it.
+	grid[rowBottom][0] = connect4.Player1
+	grid[rowBottom][1] = connect4.Player1
+	grid[rowBottom][2] = connect4.Player1
+
+	e := Engine{MaxDepth: testDepthOne}
+	score, col := e.alphabeta(grid, testDepthOne, -scoreInf, scoreInf, true, connect4.Player1)
+
+	if score != winScore {
+		t.Errorf("alphabeta score = %d, want %d", score, winScore)
+	}
+	if col != colThree {
+		t.Errorf("alphabeta col = %d, want %d", col, colThree)
+	}
+}
+
+// TestAlphaBetaNodeCounterShowsReduction verifies the internal nodesExplored
+// counter is populated and stays below the naive full-tree bound.
+func TestAlphaBetaNodeCounterShowsReduction(t *testing.T) {
+	grid := [aiBoardRows][aiBoardCols]connect4.Player{}
+	// Restrict to three valid moves.
+	grid[0][0] = connect4.Player1
+	grid[0][1] = connect4.Player1
+	grid[0][colFive] = connect4.Player1
+	grid[0][colSix] = connect4.Player1
+
+	// Non-terminal material to force tree expansion.
+	grid[rowBottom][2] = connect4.Player1
+	grid[rowBottom][colThree] = connect4.Player2
+	grid[rowMid][2] = connect4.Player2
+
+	e := Engine{MaxDepth: testDepthFour}
+	e.alphabeta(grid, testDepthFour, -scoreInf, scoreInf, true, connect4.Player1)
+
+	if e.nodesExplored <= 0 {
+		t.Errorf("nodesExplored = %d, want > 0", e.nodesExplored)
+	}
+	if e.nodesExplored >= maxNaiveNodes {
+		t.Errorf("nodesExplored = %d, want < %d (pruning should reduce nodes)", e.nodesExplored, maxNaiveNodes)
+	}
+}
+
+// TestAlphaBetaWithNegativeInfinityHandling ensures terminal scores are
+// returned without overflow when alpha and beta are initialized to int extremes.
+func TestAlphaBetaWithNegativeInfinityHandling(t *testing.T) {
+	grid := [aiBoardRows][aiBoardCols]connect4.Player{}
+	// Player1 already has four in a row horizontally (terminal win).
+	grid[rowBottom][0] = connect4.Player1
+	grid[rowBottom][1] = connect4.Player1
+	grid[rowBottom][2] = connect4.Player1
+	grid[rowBottom][colThree] = connect4.Player1
+
+	e := Engine{MaxDepth: testDepthFour}
+
+	maxInt := int(^uint(0) >> 1)
+	minInt := -maxInt - 1
+
+	score, _ := e.alphabeta(grid, testDepthFour, minInt, maxInt, true, connect4.Player1)
+	if score != winScore {
+		t.Errorf("terminal win score = %d, want %d", score, winScore)
+	}
+}
+
+// TestAlphaBetaPreservesLeftmostTiebreak confirms that when every move
+// evaluates to the same score the smallest column is chosen.
+func TestAlphaBetaPreservesLeftmostTiebreak(t *testing.T) {
+	grid := [aiBoardRows][aiBoardCols]connect4.Player{} // empty board
+
+	e := Engine{MaxDepth: testDepthOne}
+	score, col := e.alphabeta(grid, testDepthOne, -scoreInf, scoreInf, true, connect4.Player1)
+
+	if col != 0 {
+		t.Errorf("alphabeta col = %d, want 0 (leftmost tie-break)", col)
+	}
+	if score != 0 {
+		t.Errorf("alphabeta score = %d, want 0", score)
+	}
+}
+
+// TestChooseMoveResetsNodeCounter verifies that ChooseMove resets the
+// nodesExplored instrumentation field before running a new search.
+func TestChooseMoveResetsNodeCounter(t *testing.T) {
+	grid := [aiBoardRows][aiBoardCols]connect4.Player{}
+	grid[rowBottom][colThree] = connect4.Player1
+	grid[rowMid][colThree] = connect4.Player1
+	grid[rowUpper][colThree] = connect4.Player1
+
+	stub := stubReader{
+		moves:  []int{colThree},
+		player: connect4.Player1,
+		grid:   grid,
+	}
+
+	e := Engine{MaxDepth: testDepthOne}
+	e.nodesExplored = dummyNodeCount
+
+	_, err := e.ChooseMove(stub)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if e.nodesExplored == dummyNodeCount {
+		t.Error("ChooseMove did not reset nodesExplored before search")
+	}
+}

@@ -22,6 +22,8 @@ const (
 // to choose moves for a Connect Four game.
 type Engine struct {
 	MaxDepth int
+	// nodesExplored is incremented on each alphabeta call; for test instrumentation only.
+	nodesExplored int64
 }
 
 // ChooseMove selects the best column for the current player using the
@@ -40,6 +42,8 @@ func (e *Engine) ChooseMove(r connect4.Reader) (int, error) {
 		return 0, errors.New("ai: no valid moves")
 	}
 
+	e.nodesExplored = 0
+
 	rootPlayer := r.CurrentPlayer()
 	grid := r.Grid()
 
@@ -47,7 +51,7 @@ func (e *Engine) ChooseMove(r connect4.Reader) (int, error) {
 	bestCol := moves[0]
 	for _, col := range moves {
 		newGrid := simulateMove(grid, col, rootPlayer)
-		score, _ := e.minimax(newGrid, e.MaxDepth-1, false, rootPlayer)
+		score, _ := e.alphabeta(newGrid, e.MaxDepth-1, -scoreInf, scoreInf, false, rootPlayer)
 		if score > bestScore {
 			bestScore = score
 			bestCol = col
@@ -57,10 +61,12 @@ func (e *Engine) ChooseMove(r connect4.Reader) (int, error) {
 	return bestCol, nil
 }
 
-// minimax implements a depth-limited minimax search over the game tree.
+// alphabeta implements a depth-limited minimax search with alpha-beta pruning.
 // It evaluates the provided grid from the perspective of rootPlayer, where
 // maximizing indicates whether it is rootPlayer's turn to move.
-func (e *Engine) minimax(grid [aiBoardRows][aiBoardCols]connect4.Player, depth int, maximizing bool, rootPlayer connect4.Player) (int, int) {
+func (e *Engine) alphabeta(grid [aiBoardRows][aiBoardCols]connect4.Player, depth int, alpha, beta int, maximizing bool, rootPlayer connect4.Player) (int, int) {
+	e.nodesExplored++
+
 	w := winner(grid)
 	if w != connect4.None {
 		if w == rootPlayer {
@@ -84,10 +90,16 @@ func (e *Engine) minimax(grid [aiBoardRows][aiBoardCols]connect4.Player, depth i
 		bestCol := moves[0]
 		for _, col := range moves {
 			newGrid := simulateMove(grid, col, player)
-			score, _ := e.minimax(newGrid, depth-1, false, rootPlayer)
+			score, _ := e.alphabeta(newGrid, depth-1, alpha, beta, false, rootPlayer)
 			if score > bestScore {
 				bestScore = score
 				bestCol = col
+			}
+			if bestScore >= beta {
+				break
+			}
+			if bestScore > alpha {
+				alpha = bestScore
 			}
 		}
 		return bestScore, bestCol
@@ -97,10 +109,16 @@ func (e *Engine) minimax(grid [aiBoardRows][aiBoardCols]connect4.Player, depth i
 	bestCol := moves[0]
 	for _, col := range moves {
 		newGrid := simulateMove(grid, col, player)
-		score, _ := e.minimax(newGrid, depth-1, true, rootPlayer)
+		score, _ := e.alphabeta(newGrid, depth-1, alpha, beta, true, rootPlayer)
 		if score < bestScore {
 			bestScore = score
 			bestCol = col
+		}
+		if bestScore <= alpha {
+			break
+		}
+		if bestScore < beta {
+			beta = bestScore
 		}
 	}
 	return bestScore, bestCol
