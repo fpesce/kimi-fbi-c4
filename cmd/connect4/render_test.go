@@ -377,3 +377,180 @@ func TestRenderer_Banner_InvalidPlayer(t *testing.T) {
 		}
 	}()
 }
+
+const (
+	testAnsiReset  = "\033[0m"
+	testAnsiBold   = "\033[1m"
+	testAnsiRed    = "\033[31;1m"
+	testAnsiBlue   = "\033[34;1m"
+	testAnsiYellow = "\033[33;1m"
+)
+
+// TestRenderer_Board_ColorDisabled asserts that disabling color produces no escape codes.
+func TestRenderer_Board_ColorDisabled(t *testing.T) {
+	r := &Renderer{useColor: false}
+	grid := newEmptyGrid()
+	grid[bottomRow][leftCol] = connect4.Player1
+	grid[topRow][rightCol] = connect4.Player2
+
+	got := r.Board(grid)
+	if strings.Contains(got, testAnsiReset) || strings.Contains(got, testAnsiBold) ||
+		strings.Contains(got, testAnsiRed) || strings.Contains(got, testAnsiBlue) ||
+		strings.Contains(got, testAnsiYellow) || strings.Contains(got, "\x1b") {
+		t.Errorf("Board() with useColor=false contains escape sequences:\n%s", got)
+	}
+}
+
+// TestRenderer_Board_Player1BrightBlue asserts Player1 token is wrapped in bright blue.
+func TestRenderer_Board_Player1BrightBlue(t *testing.T) {
+	r := &Renderer{useColor: true}
+	grid := newEmptyGrid()
+	grid[bottomRow][leftCol] = connect4.Player1
+
+	got := r.Board(grid)
+	wantToken := testAnsiBlue + tokenPlayer1 + testAnsiReset
+	if !strings.Contains(got, wantToken) {
+		t.Errorf("Board() missing bright blue token %q in:\n%s", wantToken, got)
+	}
+}
+
+// TestRenderer_Board_Player2BrightYellow asserts Player2 token is wrapped in bright yellow.
+func TestRenderer_Board_Player2BrightYellow(t *testing.T) {
+	r := &Renderer{useColor: true}
+	grid := newEmptyGrid()
+	grid[topRow][rightCol] = connect4.Player2
+
+	got := r.Board(grid)
+	wantToken := testAnsiYellow + tokenPlayer2 + testAnsiReset
+	if !strings.Contains(got, wantToken) {
+		t.Errorf("Board() missing bright yellow token %q in:\n%s", wantToken, got)
+	}
+}
+
+// TestRenderer_Board_EmptyCellsNoColor ensures empty cells are never wrapped in color codes.
+func TestRenderer_Board_EmptyCellsNoColor(t *testing.T) {
+	r := &Renderer{useColor: true}
+	grid := newEmptyGrid()
+	grid[0][0] = connect4.Player1
+	grid[0][1] = connect4.None
+	grid[0][2] = connect4.Player2
+
+	got := r.Board(grid)
+
+	badPatterns := []string{
+		testAnsiBlue + tokenEmpty + testAnsiReset,
+		testAnsiYellow + tokenEmpty + testAnsiReset,
+		testAnsiBold + tokenEmpty + testAnsiReset,
+		testAnsiRed + tokenEmpty + testAnsiReset,
+	}
+	for _, p := range badPatterns {
+		if strings.Contains(got, p) {
+			t.Errorf("Board() contains color-wrapped empty cell %q", p)
+		}
+	}
+}
+
+// TestRenderer_Banner_BoldWhenEnabled asserts banners are wrapped in bold when color is on.
+func TestRenderer_Banner_BoldWhenEnabled(t *testing.T) {
+	r := &Renderer{useColor: true}
+	got := r.Banner(connect4.Player1)
+	want := testAnsiBold + "═══ PLAYER 1 WINS! ═══" + testAnsiReset
+	if got != want {
+		t.Errorf("Banner(Player1) = %q, want %q", got, want)
+	}
+}
+
+// TestRenderer_Banner_NoBoldWhenDisabled asserts banners have no bold codes when color is off.
+func TestRenderer_Banner_NoBoldWhenDisabled(t *testing.T) {
+	r := &Renderer{useColor: false}
+	got := r.Banner(connect4.Player2)
+	if strings.Contains(got, testAnsiBold) {
+		t.Errorf("Banner(Player2) contains bold code when disabled: %q", got)
+	}
+}
+
+// TestRenderer_Error_RedWhenEnabled asserts Error wraps the message in bright red.
+func TestRenderer_Error_RedWhenEnabled(t *testing.T) {
+	r := &Renderer{useColor: true}
+	const msg = "bad input"
+	got := r.Error(msg)
+	want := testAnsiRed + msg + testAnsiReset
+	if got != want {
+		t.Errorf("Error(%q) = %q, want %q", msg, got, want)
+	}
+}
+
+// TestRenderer_Error_NoRedWhenDisabled asserts Error returns raw text when color is off.
+func TestRenderer_Error_NoRedWhenDisabled(t *testing.T) {
+	r := &Renderer{useColor: false}
+	const msg = "bad input"
+	got := r.Error(msg)
+	if got != msg {
+		t.Errorf("Error(%q) = %q, want %q", msg, got, msg)
+	}
+}
+
+// TestRenderer_ResetNeverMissing verifies that every colored segment is reset before
+// a structural boundary (border or newline).
+func TestRenderer_ResetNeverMissing(t *testing.T) {
+	start := "\033["
+	reset := testAnsiReset
+
+	assertResets := func(t *testing.T, s string) {
+		t.Helper()
+		i := 0
+		for {
+			idx := strings.Index(s[i:], start)
+			if idx == -1 {
+				break
+			}
+			pos := i + idx
+			if strings.HasPrefix(s[pos:], reset) {
+				i = pos + len(reset)
+				continue
+			}
+			resetIdx := strings.Index(s[pos:], reset)
+			if resetIdx == -1 {
+				t.Fatalf("color code at %d not closed with reset in %q", pos, s)
+			}
+			segment := s[pos : pos+resetIdx]
+			if strings.Contains(segment, "|") || strings.Contains(segment, "\n") {
+				t.Errorf("color code not reset before boundary in segment %q", segment)
+			}
+			i = pos + 1
+		}
+	}
+
+	// Board with multiple colored tokens.
+	rBoard := &Renderer{useColor: true}
+	grid := newEmptyGrid()
+	grid[0][0] = connect4.Player1
+	grid[0][1] = connect4.None
+	grid[0][2] = connect4.Player2
+	grid[bottomRow][rightCol] = connect4.Player1
+	boardOut := rBoard.Board(grid)
+	assertResets(t, boardOut)
+
+	// Banner.
+	rBanner := &Renderer{useColor: true}
+	bannerOut := rBanner.Banner(connect4.Player1)
+	if !strings.HasSuffix(bannerOut, reset) {
+		t.Errorf("Banner(Player1) missing trailing reset: %q", bannerOut)
+	}
+
+	// Error.
+	rErr := &Renderer{useColor: true}
+	errOut := rErr.Error("some error")
+	if !strings.HasSuffix(errOut, reset) {
+		t.Errorf("Error missing trailing reset: %q", errOut)
+	}
+}
+
+// TestRenderer_ColorizeEmptyString ensures the internal helper returns empty for empty input.
+func TestRenderer_ColorizeEmptyString(t *testing.T) {
+	r := &Renderer{useColor: true}
+	got := r.colorize(testAnsiBlue, "")
+	if got != "" {
+		t.Errorf("colorize(%q, \"\") = %q, want empty string", testAnsiBlue, got)
+	}
+}
