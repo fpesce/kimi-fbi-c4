@@ -235,3 +235,145 @@ func TestRenderer_Board_NeverPanics(t *testing.T) {
 		v++
 	}
 }
+
+// TestRenderer_Turn_Player1 verifies the turn header for Player 1.
+func TestRenderer_Turn_Player1(t *testing.T) {
+	r := &Renderer{}
+	got := r.Turn(1, connect4.Player1, false)
+	want := "Turn 1 — Player 1 (X)"
+	if got != want {
+		t.Errorf("Turn(1, Player1, false) = %q, want %q", got, want)
+	}
+}
+
+// TestRenderer_Turn_Player2Human verifies the turn header for a human Player 2.
+func TestRenderer_Turn_Player2Human(t *testing.T) {
+	r := &Renderer{}
+	got := r.Turn(2, connect4.Player2, false)
+	want := "Turn 2 — Player 2 (O)"
+	if got != want {
+		t.Errorf("Turn(2, Player2, false) = %q, want %q", got, want)
+	}
+}
+
+// TestRenderer_Turn_Player2AI verifies the turn header when Player 2 is the AI.
+func TestRenderer_Turn_Player2AI(t *testing.T) {
+	const turnNum = 3
+	r := &Renderer{}
+	got := r.Turn(turnNum, connect4.Player2, true)
+	want := "Turn 3 — Player 2 (AI)"
+	if got != want {
+		t.Errorf("Turn(%d, Player2, true) = %q, want %q", turnNum, got, want)
+	}
+}
+
+// TestRenderer_Turn_LargeTurnNumber ensures large turn numbers format correctly.
+func TestRenderer_Turn_LargeTurnNumber(t *testing.T) {
+	const largeTurn = 42
+	r := &Renderer{}
+	got := r.Turn(largeTurn, connect4.Player1, false)
+	want := "Turn 42 — Player 1 (X)"
+	if got != want {
+		t.Errorf("Turn(%d, Player1, false) = %q, want %q", largeTurn, got, want)
+	}
+}
+
+// TestRenderer_Move_Player1Human verifies the move announcement for a human Player 1.
+func TestRenderer_Move_Player1Human(t *testing.T) {
+	const col = 3
+	r := &Renderer{}
+	got := r.Move(connect4.Player1, col, false)
+	want := "Player 1 (X) dropped in column 3."
+	if got != want {
+		t.Errorf("Move(Player1, %d, false) = %q, want %q", col, got, want)
+	}
+}
+
+// TestRenderer_Move_Player2Human verifies the move announcement for a human Player 2.
+func TestRenderer_Move_Player2Human(t *testing.T) {
+	r := &Renderer{}
+	got := r.Move(connect4.Player2, numCols, false)
+	want := "Player 2 (O) dropped in column 7."
+	if got != want {
+		t.Errorf("Move(Player2, %d, false) = %q, want %q", numCols, got, want)
+	}
+}
+
+// TestRenderer_Move_Player2AI verifies the move announcement for an AI Player 2.
+func TestRenderer_Move_Player2AI(t *testing.T) {
+	const col = 4
+	r := &Renderer{}
+	got := r.Move(connect4.Player2, col, true)
+	want := "Player 2 (AI) chooses column 4."
+	if got != want {
+		t.Errorf("Move(Player2, %d, true) = %q, want %q", col, got, want)
+	}
+}
+
+// TestRenderer_Move_ColumnBoundary verifies columns 1 and 7 render correctly.
+func TestRenderer_Move_ColumnBoundary(t *testing.T) {
+	r := &Renderer{}
+	cases := []struct {
+		p    connect4.Player
+		col  int
+		ai   bool
+		want string
+	}{
+		{connect4.Player1, 1, false, "Player 1 (X) dropped in column 1."},
+		{connect4.Player2, numCols, false, "Player 2 (O) dropped in column 7."},
+	}
+
+	for _, tc := range cases {
+		got := r.Move(tc.p, tc.col, tc.ai)
+		if got != tc.want {
+			t.Errorf("Move(%v, %d, %v) = %q, want %q", tc.p, tc.col, tc.ai, got, tc.want)
+		}
+	}
+}
+
+// TestRenderer_Banner_Player1Wins verifies the victory banner for Player 1.
+func TestRenderer_Banner_Player1Wins(t *testing.T) {
+	r := &Renderer{}
+	got := r.Banner(connect4.Player1)
+	want := "═══ PLAYER 1 WINS! ═══"
+	if got != want {
+		t.Errorf("Banner(Player1) = %q, want %q", got, want)
+	}
+}
+
+// TestRenderer_Banner_Player2Wins verifies the victory banner for Player 2.
+func TestRenderer_Banner_Player2Wins(t *testing.T) {
+	r := &Renderer{}
+	got := r.Banner(connect4.Player2)
+	want := "═══ PLAYER 2 WINS! ═══"
+	if got != want {
+		t.Errorf("Banner(Player2) = %q, want %q", got, want)
+	}
+}
+
+// TestRenderer_Banner_Draw verifies the banner text for a draw outcome.
+func TestRenderer_Banner_Draw(t *testing.T) {
+	r := &Renderer{}
+	got := r.Banner(connect4.None)
+	want := "═══ DRAW! ═══"
+	if got != want {
+		t.Errorf("Banner(None) = %q, want %q", got, want)
+	}
+}
+
+// TestRenderer_Banner_InvalidPlayer ensures unexpected player values return an empty string without panicking.
+func TestRenderer_Banner_InvalidPlayer(t *testing.T) {
+	r := &Renderer{}
+	func() {
+		defer func() {
+			if rec := recover(); rec != nil {
+				t.Errorf("Banner panicked for invalid player: %v", rec)
+			}
+		}()
+		const invalidPlayer = connect4.Player(99)
+		got := r.Banner(invalidPlayer)
+		if got != "" {
+			t.Errorf("Banner(%v) = %q, want empty string", invalidPlayer, got)
+		}
+	}()
+}
