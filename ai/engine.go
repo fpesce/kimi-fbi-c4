@@ -77,7 +77,7 @@ func (e *Engine) alphabeta(grid [aiBoardRows][aiBoardCols]connect4.Player, depth
 
 	moves := validMoves(grid)
 	if len(moves) == 0 || depth == 0 {
-		return 0, 0
+		return evaluateHeuristic(grid, rootPlayer), 0
 	}
 
 	player := rootPlayer
@@ -207,4 +207,115 @@ func opponent(p connect4.Player) connect4.Player {
 		return connect4.Player2
 	}
 	return connect4.Player1
+}
+
+const (
+	weightTwoInARow   = 10
+	weightThreeInARow = 100
+)
+
+// windowFits reports whether a window of length aiTargetConnect starting at
+// (r,c) and stepping by (dr,dc) stays inside the board bounds.
+func windowFits(r, c, dr, dc int) bool {
+	endR := r + (aiTargetConnect-1)*dr
+	endC := c + (aiTargetConnect-1)*dc
+	return endR >= 0 && endR < aiBoardRows && endC >= 0 && endC < aiBoardCols
+}
+
+// countWindow tallies the contents of a single aiTargetConnect-length window.
+func countWindow(grid [aiBoardRows][aiBoardCols]connect4.Player, r, c, dr, dc int, player, opp connect4.Player) (playerCount, emptyCount, oppCount int) {
+	for i := 0; i < aiTargetConnect; i++ {
+		switch grid[r+i*dr][c+i*dc] {
+		case player:
+			playerCount++
+		case connect4.None:
+			emptyCount++
+		case opp:
+			oppCount++
+		}
+	}
+	return
+}
+
+// scorePlayerDirection sums heuristic points for windows along one direction
+// that favor the current player. It returns winScore immediately if a
+// four-in-a-row is found.
+func scorePlayerDirection(grid [aiBoardRows][aiBoardCols]connect4.Player, dr, dc int, player, opp connect4.Player) int {
+	var score int
+	for r := 0; r < aiBoardRows; r++ {
+		for c := 0; c < aiBoardCols; c++ {
+			if !windowFits(r, c, dr, dc) {
+				continue
+			}
+			playerCount, emptyCount, oppCount := countWindow(grid, r, c, dr, dc, player, opp)
+			if oppCount > 0 {
+				continue
+			}
+			if playerCount == aiTargetConnect {
+				return winScore
+			}
+			if playerCount == aiTargetConnect-1 && emptyCount == 1 {
+				score += weightThreeInARow
+			} else if playerCount == 2 && emptyCount == 2 {
+				score += weightTwoInARow
+			}
+		}
+	}
+	return score
+}
+
+// scoreOpponentDirection sums heuristic penalties for opponent threats along
+// one direction.
+func scoreOpponentDirection(grid [aiBoardRows][aiBoardCols]connect4.Player, dr, dc int, player, opp connect4.Player) int {
+	var score int
+	for r := 0; r < aiBoardRows; r++ {
+		for c := 0; c < aiBoardCols; c++ {
+			if !windowFits(r, c, dr, dc) {
+				continue
+			}
+			playerCount, emptyCount, oppCount := countWindow(grid, r, c, dr, dc, player, opp)
+			if playerCount > 0 {
+				continue
+			}
+			if oppCount == aiTargetConnect-1 && emptyCount == 1 {
+				score -= weightThreeInARow
+			}
+		}
+	}
+	return score
+}
+
+// evaluateHeuristic returns a heuristic score for the supplied grid from the
+// perspective of player. Positive values favor the player; negative values favor
+// the opponent.
+func evaluateHeuristic(grid [aiBoardRows][aiBoardCols]connect4.Player, player connect4.Player) int {
+	if player == connect4.None {
+		return 0
+	}
+
+	opp := opponent(player)
+
+	score := scorePlayerDirection(grid, deltaNone, deltaDown, player, opp)
+	if score == winScore {
+		return winScore
+	}
+	score += scorePlayerDirection(grid, deltaDown, deltaNone, player, opp)
+	if score == winScore {
+		return winScore
+	}
+	score += scorePlayerDirection(grid, deltaDown, deltaDown, player, opp)
+	if score == winScore {
+		return winScore
+	}
+	score += scorePlayerDirection(grid, deltaDown, deltaUp, player, opp)
+	if score == winScore {
+		return winScore
+	}
+
+	score += scoreOpponentDirection(grid, deltaNone, deltaDown, player, opp)
+	score += scoreOpponentDirection(grid, deltaDown, deltaNone, player, opp)
+	score += scoreOpponentDirection(grid, deltaDown, deltaDown, player, opp)
+	score += scoreOpponentDirection(grid, deltaDown, deltaUp, player, opp)
+
+	return score
 }

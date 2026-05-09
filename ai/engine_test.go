@@ -456,3 +456,167 @@ func TestChooseMoveResetsNodeCounter(t *testing.T) {
 		t.Error("ChooseMove did not reset nodesExplored before search")
 	}
 }
+
+const (
+	heuristicWeightTwoInARow   = 10
+	heuristicWeightThreeInARow = 100
+)
+
+// TestHeuristicEmptyBoard verifies that a completely empty board scores zero.
+func TestHeuristicEmptyBoard(t *testing.T) {
+	grid := [6][7]connect4.Player{}
+	score := evaluateHeuristic(grid, connect4.Player1)
+	if score != 0 {
+		t.Errorf("evaluateHeuristic(empty) = %d, want 0", score)
+	}
+}
+
+// TestHeuristicSingleDiscNoLine verifies that a single disc with no adjacent
+// partner in any window scores zero.
+func TestHeuristicSingleDiscNoLine(t *testing.T) {
+	var grid [6][7]connect4.Player
+	grid[5][3] = connect4.Player1
+	score := evaluateHeuristic(grid, connect4.Player1)
+	if score != 0 {
+		t.Errorf("evaluateHeuristic(single disc) = %d, want 0", score)
+	}
+}
+
+// TestHeuristicTwoInARowHorizontal verifies a horizontal window containing
+// exactly two current-player discs and two empty cells scores +10.
+func TestHeuristicTwoInARowHorizontal(t *testing.T) {
+	var grid [6][7]connect4.Player
+	grid[5][5] = connect4.Player1
+	grid[5][6] = connect4.Player1
+	score := evaluateHeuristic(grid, connect4.Player1)
+	if score != heuristicWeightTwoInARow {
+		t.Errorf("evaluateHeuristic(horizontal 2) = %d, want %d", score, heuristicWeightTwoInARow)
+	}
+}
+
+// TestHeuristicThreeInARowHorizontal verifies a horizontal window containing
+// exactly three current-player discs and one empty cell scores +100.
+func TestHeuristicThreeInARowHorizontal(t *testing.T) {
+	var grid [6][7]connect4.Player
+	grid[5][0] = connect4.Player1
+	grid[5][1] = connect4.Player1
+	grid[5][2] = connect4.Player1
+	// Block the overlapping 2-in-a-row window so the total remains exactly +100.
+	grid[5][4] = connect4.Player2
+	score := evaluateHeuristic(grid, connect4.Player1)
+	if score != heuristicWeightThreeInARow {
+		t.Errorf("evaluateHeuristic(horizontal 3) = %d, want %d", score, heuristicWeightThreeInARow)
+	}
+}
+
+// TestHeuristicFourInARowIsWin verifies that a window with four current-player
+// discs returns the win score.
+func TestHeuristicFourInARowIsWin(t *testing.T) {
+	var grid [6][7]connect4.Player
+	grid[5][0] = connect4.Player1
+	grid[5][1] = connect4.Player1
+	grid[5][2] = connect4.Player1
+	grid[5][3] = connect4.Player1
+	score := evaluateHeuristic(grid, connect4.Player1)
+	if score != winScore {
+		t.Errorf("evaluateHeuristic(win) = %d, want %d", score, winScore)
+	}
+}
+
+// TestHeuristicBlocksOpponentThree verifies that an opponent three-in-a-row
+// with one empty in the window contributes -100 from the current player's
+// perspective.
+func TestHeuristicBlocksOpponentThree(t *testing.T) {
+	var grid [6][7]connect4.Player
+	grid[5][0] = connect4.Player2
+	grid[5][1] = connect4.Player2
+	grid[5][2] = connect4.Player2
+	// Block the overlapping opponent 2-in-a-row window so the total remains exactly -100.
+	grid[5][4] = connect4.Player1
+	score := evaluateHeuristic(grid, connect4.Player1)
+	if score != -heuristicWeightThreeInARow {
+		t.Errorf("evaluateHeuristic(block opponent 3) = %d, want %d", score, -heuristicWeightThreeInARow)
+	}
+}
+
+// TestHeuristicMixedWindow verifies that a window containing discs from both
+// players scores zero and does not leak into adjacent windows.
+func TestHeuristicMixedWindow(t *testing.T) {
+	var grid [6][7]connect4.Player
+	grid[5][0] = connect4.Player1
+	grid[5][1] = connect4.Player2
+	grid[5][2] = connect4.Player2
+	grid[5][4] = connect4.Player1
+	score := evaluateHeuristic(grid, connect4.Player1)
+	if score != 0 {
+		t.Errorf("evaluateHeuristic(mixed window) = %d, want 0", score)
+	}
+}
+
+// TestHeuristicVerticalTwoInARow verifies a vertical window with two
+// current-player discs and two empty cells above scores +10.
+func TestHeuristicVerticalTwoInARow(t *testing.T) {
+	var grid [6][7]connect4.Player
+	grid[5][3] = connect4.Player1
+	grid[4][3] = connect4.Player1
+	score := evaluateHeuristic(grid, connect4.Player1)
+	if score != heuristicWeightTwoInARow {
+		t.Errorf("evaluateHeuristic(vertical 2) = %d, want %d", score, heuristicWeightTwoInARow)
+	}
+}
+
+// TestHeuristicDiagonalUpThreeInARow verifies a diagonal-up (/) window with
+// three current-player discs and one empty scores +100.
+func TestHeuristicDiagonalUpThreeInARow(t *testing.T) {
+	var grid [6][7]connect4.Player
+	grid[5][0] = connect4.Player1
+	grid[4][1] = connect4.Player1
+	grid[3][2] = connect4.Player1
+	// Block the overlapping diagonal 2-in-a-row window.
+	grid[1][4] = connect4.Player2
+	score := evaluateHeuristic(grid, connect4.Player1)
+	if score != heuristicWeightThreeInARow {
+		t.Errorf("evaluateHeuristic(diagonal up 3) = %d, want %d", score, heuristicWeightThreeInARow)
+	}
+}
+
+// TestHeuristicDiagonalDownTwoInARow verifies a diagonal-down (\) window with
+// two current-player discs and two empty cells scores +10.
+func TestHeuristicDiagonalDownTwoInARow(t *testing.T) {
+	var grid [6][7]connect4.Player
+	grid[2][0] = connect4.Player1
+	grid[3][1] = connect4.Player1
+	score := evaluateHeuristic(grid, connect4.Player1)
+	if score != heuristicWeightTwoInARow {
+		t.Errorf("evaluateHeuristic(diagonal down 2) = %d, want %d", score, heuristicWeightTwoInARow)
+	}
+}
+
+// TestHeuristicMultipleWindows verifies that scores from independent valid
+// windows are summed correctly.
+func TestHeuristicMultipleWindows(t *testing.T) {
+	var grid [6][7]connect4.Player
+	// One horizontal three-in-a-row (+100)
+	grid[5][0] = connect4.Player1
+	grid[5][1] = connect4.Player1
+	grid[5][2] = connect4.Player1
+	grid[5][4] = connect4.Player2 // block overlapping 2-in-a-row
+	// One vertical two-in-a-row (+10)
+	grid[5][6] = connect4.Player1
+	grid[4][6] = connect4.Player1
+	score := evaluateHeuristic(grid, connect4.Player1)
+	want := heuristicWeightThreeInARow + heuristicWeightTwoInARow
+	if score != want {
+		t.Errorf("evaluateHeuristic(multiple) = %d, want %d", score, want)
+	}
+}
+
+// TestHeuristicZeroValueGrid verifies that a zero-value grid array returns a
+// zero score.
+func TestHeuristicZeroValueGrid(t *testing.T) {
+	var grid [6][7]connect4.Player
+	score := evaluateHeuristic(grid, connect4.Player1)
+	if score != 0 {
+		t.Errorf("evaluateHeuristic(zero grid) = %d, want 0", score)
+	}
+}
