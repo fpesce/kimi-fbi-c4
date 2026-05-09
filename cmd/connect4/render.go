@@ -20,6 +20,21 @@ type Renderer struct {
 	useColor bool
 }
 
+// NewRenderer creates a Renderer with color settings determined by CLI flags and TTY detection.
+// Precedence: noColor disables color; forceColor enables it; otherwise color follows isTTY.
+func NewRenderer(forceColor, noColor, isTTY bool) *Renderer {
+	useColor := false
+	switch {
+	case noColor:
+		useColor = false
+	case forceColor:
+		useColor = true
+	default:
+		useColor = isTTY
+	}
+	return &Renderer{useColor: useColor}
+}
+
 // Board returns an ASCII string representation of the provided grid.
 func (r *Renderer) Board(grid [6][7]connect4.Player) string {
 	var b strings.Builder

@@ -554,3 +554,100 @@ func TestRenderer_ColorizeEmptyString(t *testing.T) {
 		t.Errorf("colorize(%q, \"\") = %q, want empty string", testAnsiBlue, got)
 	}
 }
+
+// TestNewRenderer_NoFlags_TTYTrue verifies color is enabled when no flags are set and stdout is a TTY.
+func TestNewRenderer_NoFlags_TTYTrue(t *testing.T) {
+	r := NewRenderer(false, false, true)
+	if !r.useColor {
+		t.Error("expected useColor true when TTY is true and no flags are set")
+	}
+}
+
+// TestNewRenderer_NoFlags_TTYFalse verifies color is disabled when no flags are set and stdout is not a TTY.
+func TestNewRenderer_NoFlags_TTYFalse(t *testing.T) {
+	r := NewRenderer(false, false, false)
+	if r.useColor {
+		t.Error("expected useColor false when TTY is false and no flags are set")
+	}
+}
+
+// TestNewRenderer_ForceColor verifies --color forces color on even if TTY is false.
+func TestNewRenderer_ForceColor(t *testing.T) {
+	r := NewRenderer(true, false, false)
+	if !r.useColor {
+		t.Error("expected useColor true when forceColor is true")
+	}
+}
+
+// TestNewRenderer_ForceColorWithTTY verifies color is on when both forceColor and TTY are true.
+func TestNewRenderer_ForceColorWithTTY(t *testing.T) {
+	r := NewRenderer(true, false, true)
+	if !r.useColor {
+		t.Error("expected useColor true when forceColor and TTY are both true")
+	}
+}
+
+// TestNewRenderer_NoColorOverridesForce verifies --no-color always disables color, even if forceColor is true.
+func TestNewRenderer_NoColorOverridesForce(t *testing.T) {
+	r := NewRenderer(true, true, true)
+	if r.useColor {
+		t.Error("expected useColor false when noColor overrides forceColor")
+	}
+}
+
+// TestNewRenderer_NoColorOverridesTTY verifies --no-color disables color even on a TTY.
+func TestNewRenderer_NoColorOverridesTTY(t *testing.T) {
+	r := NewRenderer(false, true, true)
+	if r.useColor {
+		t.Error("expected useColor false when noColor overrides TTY")
+	}
+}
+
+// TestNewRenderer_ZeroValueSafe ensures a zero-value Renderer defaults to monochrome.
+func TestNewRenderer_ZeroValueSafe(t *testing.T) {
+	var r Renderer
+	if r.useColor {
+		t.Error("expected zero-value Renderer to have useColor == false")
+	}
+}
+
+// TestNewRenderer_PropagatesToBoard asserts that constructor color settings propagate to Board output.
+func TestNewRenderer_PropagatesToBoard(t *testing.T) {
+	grid := newEmptyGrid()
+	grid[bottomRow][leftCol] = connect4.Player1
+
+	rOn := NewRenderer(false, false, true)
+	boardOn := rOn.Board(grid)
+	if !strings.Contains(boardOn, testAnsiBlue) {
+		t.Errorf("expected Board with color enabled to contain bright blue code %q", testAnsiBlue)
+	}
+
+	rOff := NewRenderer(false, true, true)
+	boardOff := rOff.Board(grid)
+	if strings.Contains(boardOff, testAnsiBlue) {
+		t.Error("expected Board with color disabled to omit bright blue code")
+	}
+}
+
+// TestNewRenderer_PropagatesToBannerAndError asserts that constructor color settings propagate to Banner and Error output.
+func TestNewRenderer_PropagatesToBannerAndError(t *testing.T) {
+	rOn := NewRenderer(false, false, true)
+	bannerOn := rOn.Banner(connect4.Player1)
+	if !strings.Contains(bannerOn, testAnsiBold) {
+		t.Errorf("expected Banner with color enabled to contain bold code %q", testAnsiBold)
+	}
+	errOn := rOn.Error("fail")
+	if !strings.Contains(errOn, testAnsiRed) {
+		t.Errorf("expected Error with color enabled to contain red code %q", testAnsiRed)
+	}
+
+	rOff := NewRenderer(false, true, true)
+	bannerOff := rOff.Banner(connect4.Player1)
+	if strings.Contains(bannerOff, testAnsiBold) {
+		t.Error("expected Banner with color disabled to omit bold code")
+	}
+	errOff := rOff.Error("fail")
+	if strings.Contains(errOff, testAnsiRed) {
+		t.Error("expected Error with color disabled to omit red code")
+	}
+}
