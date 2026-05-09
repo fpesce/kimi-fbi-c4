@@ -485,3 +485,84 @@ func TestRun_Dependencies(t *testing.T) {
 		}
 	})
 }
+
+// TestRun_GameLoop verifies the end-to-end game loop for human wins, quit,
+// EOF, replay continuation, and replay decline, ensuring all normal paths
+// return exit code 0.
+func TestRun_GameLoop(t *testing.T) {
+	t.Parallel()
+
+	t.Run("human win exit 0", func(t *testing.T) {
+		t.Parallel()
+		// Select two-player mode, then alternate columns 1 and 2 to stack a
+		// vertical four for Player 1, finally decline replay.
+		stdin := strings.NewReader(fmt.Sprintf("%d\n1\n2\n1\n2\n1\n2\n1\nn\n", menuChoiceTwoPlayer))
+		stdout := &bytes.Buffer{}
+		stderr := &bytes.Buffer{}
+
+		code := run(stdin, stdout, stderr, []string{})
+		if code != 0 {
+			t.Errorf("expected exit code 0, got %d", code)
+		}
+		out := stdout.String()
+		requireString(t, out, "═══ PLAYER 1 WINS! ═══", "stdout")
+		requireString(t, out, "+---+---+---+---+---+---+---+", "stdout")
+		requireString(t, out, "Player 1 (X) dropped in column 1", "stdout")
+	})
+
+	t.Run("quit mid-game exit 0", func(t *testing.T) {
+		t.Parallel()
+		// --ai skips the menu so the first human turn receives 'q'.
+		stdin := strings.NewReader("q\n")
+		stdout := &bytes.Buffer{}
+		stderr := &bytes.Buffer{}
+
+		code := run(stdin, stdout, stderr, []string{"--ai"})
+		if code != 0 {
+			t.Errorf("expected exit code 0, got %d", code)
+		}
+		requireString(t, stdout.String(), "Thanks for playing.", "stdout")
+	})
+
+	t.Run("EOF exit 0", func(t *testing.T) {
+		t.Parallel()
+		stdin := &bytes.Buffer{}
+		stdout := &bytes.Buffer{}
+		stderr := &bytes.Buffer{}
+
+		code := run(stdin, stdout, stderr, []string{})
+		if code != 0 {
+			t.Errorf("expected exit code 0, got %d", code)
+		}
+		requireString(t, stdout.String(), "Input closed. Game over.", "stdout")
+	})
+
+	t.Run("replay and re-quit", func(t *testing.T) {
+		t.Parallel()
+		stdin := strings.NewReader(fmt.Sprintf("%d\n1\n2\n1\n2\n1\n2\n1\ny\nq\n", menuChoiceTwoPlayer))
+		stdout := &bytes.Buffer{}
+		stderr := &bytes.Buffer{}
+
+		code := run(stdin, stdout, stderr, []string{})
+		if code != 0 {
+			t.Errorf("expected exit code 0, got %d", code)
+		}
+		out := stdout.String()
+		if strings.Count(out, "Turn 1 — Player 1 (X)") < 2 {
+			t.Errorf("expected turn header at least twice, got %d occurrences", strings.Count(out, "Turn 1 — Player 1 (X)"))
+		}
+	})
+
+	t.Run("replay decline", func(t *testing.T) {
+		t.Parallel()
+		stdin := strings.NewReader(fmt.Sprintf("%d\n1\n2\n1\n2\n1\n2\n1\nn\n", menuChoiceTwoPlayer))
+		stdout := &bytes.Buffer{}
+		stderr := &bytes.Buffer{}
+
+		code := run(stdin, stdout, stderr, []string{})
+		if code != 0 {
+			t.Errorf("expected exit code 0, got %d", code)
+		}
+		requireString(t, stdout.String(), "Goodbye.", "stdout")
+	})
+}
