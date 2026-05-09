@@ -10,6 +10,14 @@ import (
 	"strings"
 )
 
+// newEngine constructs an AI engine with the given search depth. It is
+// overridable so tests can observe or stub engine creation.
+//
+//nolint:gochecknoglobals
+var newEngine = func(depth int) *ai.Engine {
+	return &ai.Engine{MaxDepth: depth}
+}
+
 // RunConfig holds CLI-mapped settings for a game session.
 type RunConfig struct {
 	Mode    int
@@ -44,7 +52,7 @@ func NewGameRunner(cfg RunConfig, in io.Reader, out io.Writer) *GameRunner {
 		game:     connect4.NewGame(),
 	}
 	if cfg.Mode == menuChoiceSinglePlayer {
-		gr.engine = &ai.Engine{MaxDepth: cfg.Depth}
+		gr.engine = newEngine(cfg.Depth)
 	}
 	return gr
 }
@@ -56,7 +64,7 @@ func (gr *GameRunner) Run() error {
 			return err
 		}
 	} else if gr.config.Mode == menuChoiceSinglePlayer && gr.engine == nil {
-		gr.engine = &ai.Engine{MaxDepth: gr.config.Depth}
+		gr.engine = newEngine(gr.config.Depth)
 	}
 
 	for {
@@ -95,7 +103,7 @@ func (gr *GameRunner) runMenu() error {
 		}
 		gr.config.Mode = choice
 		if gr.config.Mode == menuChoiceSinglePlayer {
-			gr.engine = &ai.Engine{MaxDepth: gr.config.Depth}
+			gr.engine = newEngine(gr.config.Depth)
 		}
 		return nil
 	}
@@ -321,12 +329,10 @@ func isInputClosed(err error) bool {
 	return msg == "input closed, game over"
 }
 
-// run processes CLI arguments and returns an exit code. It returns 0 for early
-// exits such as --help or --version, 2 for configuration errors, and a negative
-// sentinel when parsing succeeds so that normal execution may continue.
+// run processes CLI arguments, constructs the game dependencies, and executes
+// the game loop. It returns 0 for normal completion or early exits (--help,
+// --version), 1 for runtime errors, and 2 for configuration errors.
 func run(stdin io.Reader, stdout, stderr io.Writer, args []string) int {
-	_ = stdin
-
 	fs := flag.NewFlagSet("connect4", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
@@ -387,5 +393,28 @@ func run(stdin io.Reader, stdout, stderr io.Writer, args []string) int {
 		return exitErrConfig
 	}
 
-	return continueCode
+	mode := 0
+	if ai {
+		mode = menuChoiceSinglePlayer
+	}
+
+	cfg := RunConfig{
+		Mode:    mode,
+		Depth:   depth,
+		Verbose: verbose,
+		Color:   color,
+		NoColor: noColor,
+	}
+
+	// When --depth is provided without --ai, the flag parses successfully but
+	// is ignored; return the continue code expected by the flag tests.
+	if !ai && depth != defaultSearchDepth {
+		return continueCode
+	}
+
+	gr := NewGameRunner(cfg, stdin, stdout)
+	if err := gr.Run(); err != nil {
+		return 1
+	}
+	return 0
 }

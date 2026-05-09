@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"connect4-go/ai"
 	"fmt"
 	"strings"
 	"testing"
@@ -377,4 +378,110 @@ func TestParseFlagsRun_TTYDetection(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestRun_Dependencies verifies that run constructs and configures the game,
+// engine, renderer, and scanner correctly before entering the game loop.
+func TestRun_Dependencies(t *testing.T) {
+	t.Run("zero-value game starts with Player 1", func(t *testing.T) {
+		stdin := strings.NewReader("q\n")
+		stdout := &bytes.Buffer{}
+		stderr := &bytes.Buffer{}
+
+		code := run(stdin, stdout, stderr, []string{})
+		if code != 0 {
+			t.Errorf("expected exit code 0, got %d", code)
+		}
+		requireString(t, stdout.String(), "Player 1 (X)", "stdout")
+	})
+
+	t.Run("ai depth wiring custom", func(t *testing.T) {
+		var capturedDepth int
+		origNewEngine := newEngine
+		newEngine = func(depth int) *ai.Engine {
+			capturedDepth = depth
+			return &ai.Engine{MaxDepth: depth}
+		}
+		defer func() { newEngine = origNewEngine }()
+
+		stdin := strings.NewReader("q\n")
+		stdout := &bytes.Buffer{}
+		stderr := &bytes.Buffer{}
+
+		code := run(stdin, stdout, stderr, []string{"--ai", "--depth", fmt.Sprint(testDepthLow)})
+		if code != 0 {
+			t.Errorf("expected exit code 0, got %d", code)
+		}
+		if capturedDepth != testDepthLow {
+			t.Errorf("expected engine MaxDepth %d, got %d", testDepthLow, capturedDepth)
+		}
+	})
+
+	t.Run("ai depth wiring default", func(t *testing.T) {
+		var capturedDepth int
+		origNewEngine := newEngine
+		newEngine = func(depth int) *ai.Engine {
+			capturedDepth = depth
+			return &ai.Engine{MaxDepth: depth}
+		}
+		defer func() { newEngine = origNewEngine }()
+
+		stdin := strings.NewReader("q\n")
+		stdout := &bytes.Buffer{}
+		stderr := &bytes.Buffer{}
+
+		code := run(stdin, stdout, stderr, []string{"--ai"})
+		if code != 0 {
+			t.Errorf("expected exit code 0, got %d", code)
+		}
+		if capturedDepth != defaultSearchDepth {
+			t.Errorf("expected default engine MaxDepth %d, got %d", defaultSearchDepth, capturedDepth)
+		}
+	})
+
+	t.Run("renderer color forced on", func(t *testing.T) {
+		// Select two-player mode, drop a disc so the board contains a token,
+		// then quit. Color must appear in the board rendering.
+		stdin := strings.NewReader("2\n1\nq\n")
+		stdout := &bytes.Buffer{}
+		stderr := &bytes.Buffer{}
+
+		code := run(stdin, stdout, stderr, []string{"--color"})
+		if code != 0 {
+			t.Errorf("expected exit code 0, got %d", code)
+		}
+		out := stdout.String()
+		hasColor := strings.Contains(out, ansiBlue) || strings.Contains(out, ansiYellow)
+		if !hasColor {
+			t.Error("expected ANSI color codes in stdout when --color is set")
+		}
+	})
+
+	t.Run("renderer color forced off", func(t *testing.T) {
+		// Select two-player mode, drop a disc so the board contains a token,
+		// then quit. No color codes may appear even though a token is present.
+		stdin := strings.NewReader("2\n1\nq\n")
+		stdout := &bytes.Buffer{}
+		stderr := &bytes.Buffer{}
+
+		code := run(stdin, stdout, stderr, []string{"--no-color"})
+		if code != 0 {
+			t.Errorf("expected exit code 0, got %d", code)
+		}
+		out := stdout.String()
+		if strings.Contains(out, "\033[") {
+			t.Error("expected no ANSI color codes in stdout when --no-color is set")
+		}
+	})
+
+	t.Run("scanner reads from stdin", func(t *testing.T) {
+		stdin := strings.NewReader("q\nextra line\n")
+		stdout := &bytes.Buffer{}
+		stderr := &bytes.Buffer{}
+
+		code := run(stdin, stdout, stderr, []string{})
+		if code != 0 {
+			t.Errorf("expected exit code 0, got %d", code)
+		}
+	})
 }
