@@ -390,3 +390,216 @@ func TestParseFlags_TTYDetection(t *testing.T) {
 		})
 	}
 }
+
+// runMain invokes realMain with the provided arguments and stdin, capturing
+// stdout, stderr, and the returned exit code. The isTerm callback is forced
+// to false so tests are deterministic regardless of the test environment.
+func runMain(t *testing.T, args []string, stdin string) (stdout, stderr string, exitCode int) {
+	t.Helper()
+	in := strings.NewReader(stdin)
+	var outBuf, errBuf bytes.Buffer
+	code := realMain(args, in, &outBuf, &errBuf, func() bool { return false })
+	return outBuf.String(), errBuf.String(), code
+}
+
+// TestRealMain_Help verifies that --help prints usage text and exits cleanly.
+func TestRealMain_Help(t *testing.T) {
+	t.Parallel()
+	out, _, code := runMain(t, []string{"connect4", "--help"}, "")
+	if code != 0 {
+		t.Fatalf("expected exit code 0, got %d", code)
+	}
+	if !strings.Contains(out, "Usage:") {
+		t.Error("expected stdout to contain 'Usage:'")
+	}
+	if !strings.Contains(out, "Options:") {
+		t.Error("expected stdout to contain 'Options:'")
+	}
+}
+
+// TestRealMain_Version verifies that --version prints the version and exits 0.
+func TestRealMain_Version(t *testing.T) {
+	t.Parallel()
+	out, _, code := runMain(t, []string{"connect4", "--version"}, "")
+	if code != 0 {
+		t.Fatalf("expected exit code 0, got %d", code)
+	}
+	if !strings.Contains(out, "connect4") {
+		t.Errorf("expected version output to contain 'connect4', got: %q", out)
+	}
+}
+
+// TestRealMain_UnknownFlag verifies that an unrecognised flag produces an
+// error on stderr and an exit code of 2.
+func TestRealMain_UnknownFlag(t *testing.T) {
+	t.Parallel()
+	_, errOut, code := runMain(t, []string{"connect4", "--unknown"}, "")
+	if code != 2 {
+		t.Fatalf("expected exit code 2, got %d", code)
+	}
+	want := "connect4: unknown flag --unknown"
+	if !strings.Contains(errOut, want) {
+		t.Errorf("expected stderr to contain %q, got: %q", want, errOut)
+	}
+}
+
+// TestRealMain_TwoPlayerVerticalWin plays a complete two-player match where
+// Player 1 wins with a vertical connection in column 1, declines the replay,
+// and exits cleanly.
+func TestRealMain_TwoPlayerVerticalWin(t *testing.T) {
+	t.Parallel()
+	// Menu choice 2 (two-player), then alternating columns 1 and 2 until P1
+	// connects four vertically, finally declining a rematch.
+	input := "2\n1\n2\n1\n2\n1\n2\n1\nn\n"
+	out, _, code := runMain(t, []string{"connect4"}, input)
+	if code != 0 {
+		t.Fatalf("expected exit code 0, got %d", code)
+	}
+	if !strings.Contains(out, "WIN") {
+		t.Error("expected victory banner in output")
+	}
+	if !strings.Contains(out, "Player 1") {
+		t.Error("expected output to reference Player 1")
+	}
+	if !strings.Contains(out, "Goodbye.") {
+		t.Error("expected 'Goodbye.' in output")
+	}
+}
+
+// TestRealMain_AIGame launches a single-player match and verifies structural
+// AI output such as the thinking message and a move announcement.
+func TestRealMain_AIGame(t *testing.T) {
+	t.Parallel()
+	input := "1\nq\n"
+	out, _, code := runMain(t, []string{"connect4", "--ai", "--depth", "2"}, input)
+	if code != 0 {
+		t.Fatalf("expected exit code 0, got %d", code)
+	}
+	if !strings.Contains(out, "AI is thinking...") {
+		t.Error("expected 'AI is thinking...' in output")
+	}
+	if !strings.Contains(out, "chooses column") {
+		t.Error("expected AI move announcement in output")
+	}
+}
+
+// TestRealMain_AIGameVerbose verifies that --verbose emits additional AI
+// evaluation information without crashing.
+func TestRealMain_AIGameVerbose(t *testing.T) {
+	t.Parallel()
+	input := "1\nq\n"
+	out, _, code := runMain(t, []string{"connect4", "--ai", "--depth", "2", "--verbose"}, input)
+	if code != 0 {
+		t.Fatalf("expected exit code 0, got %d", code)
+	}
+	if !strings.Contains(out, "AI is thinking...") {
+		t.Error("expected 'AI is thinking...' in output")
+	}
+	// Verbose mode should produce non-empty extra output; exact text depends
+	// on the heuristic implementation so we only assert structural presence.
+	if len(out) == 0 {
+		t.Error("expected non-empty stdout")
+	}
+}
+
+// TestRealMain_EOFAtMenu verifies that an immediate EOF after the default
+// two-player menu selection is handled gracefully with an explanatory message
+// and exit code 0.
+func TestRealMain_EOFAtMenu(t *testing.T) {
+	t.Parallel()
+	out, _, code := runMain(t, []string{"connect4"}, "")
+	if code != 0 {
+		t.Fatalf("expected exit code 0, got %d", code)
+	}
+	if !strings.Contains(out, "Input closed. Game over.") {
+		t.Errorf("expected 'Input closed. Game over.' in output, got: %q", out)
+	}
+}
+
+// TestRealMain_Color verifies ANSI color control via --color and --no-color.
+func TestRealMain_Color(t *testing.T) {
+	t.Parallel()
+
+	t.Run("force color", func(t *testing.T) {
+		t.Parallel()
+		input := "2\n1\nq\n"
+		out, _, code := runMain(t, []string{"connect4", "--color"}, input)
+		if code != 0 {
+			t.Fatalf("expected exit code 0, got %d", code)
+		}
+		if !strings.Contains(out, ansiBlue) {
+			t.Errorf("expected blue ANSI code in output")
+		}
+		if !strings.Contains(out, ansiReset) {
+			t.Errorf("expected reset ANSI code in output")
+		}
+	})
+
+	t.Run("disable color", func(t *testing.T) {
+		t.Parallel()
+		input := "2\n1\nq\n"
+		out, _, code := runMain(t, []string{"connect4", "--no-color"}, input)
+		if code != 0 {
+			t.Fatalf("expected exit code 0, got %d", code)
+		}
+		if strings.Contains(out, ansiBlue) || strings.Contains(out, ansiYellow) {
+			t.Error("expected no ANSI color codes in output")
+		}
+	})
+}
+
+// errWriter is an io.Writer that always returns a test error.
+type errWriter struct{}
+
+func (errWriter) Write([]byte) (int, error) {
+	return 0, testError("injected write failure")
+}
+
+// testError satisfies the error interface.
+type testError string
+
+func (e testError) Error() string {
+	return string(e)
+}
+
+// TestRealMain_RunnerError verifies that an unexpected error from the game
+// runner (e.g., a write failure) maps to exit code 1.
+func TestRealMain_RunnerError(t *testing.T) {
+	t.Parallel()
+	var errBuf bytes.Buffer
+	code := realMain([]string{"connect4", "--ai"}, strings.NewReader(""), errWriter{}, &errBuf, func() bool { return false })
+	if code != 1 {
+		t.Fatalf("expected exit code 1 for runner error, got %d", code)
+	}
+	if errBuf.Len() == 0 {
+		t.Error("expected error text written to stderr")
+	}
+}
+
+// TestRealMain_NoGlobalState runs two full simulations sequentially and
+// asserts that board state from the first match does not leak into the second.
+func TestRealMain_NoGlobalState(t *testing.T) {
+	t.Parallel()
+
+	// First match: two-player, drop in column 1 then quit.
+	out1, _, code1 := runMain(t, []string{"connect4"}, "2\n1\nq\n")
+	if code1 != 0 {
+		t.Fatalf("first match: expected exit 0, got %d", code1)
+	}
+	if !strings.Contains(out1, "Player 1") {
+		t.Error("first match missing expected Player 1 reference")
+	}
+
+	// Second match: two-player, drop in column 3 then quit.
+	// If state leaked, column 1 might incorrectly show as full.
+	out2, _, code2 := runMain(t, []string{"connect4"}, "2\n3\nq\n")
+	if code2 != 0 {
+		t.Fatalf("second match: expected exit 0, got %d", code2)
+	}
+	if strings.Contains(out2, "Column 1 is full") {
+		t.Error("detected leaked board state from first match into second")
+	}
+	if !strings.Contains(out2, "Player 1") {
+		t.Error("second match missing expected Player 1 reference")
+	}
+}

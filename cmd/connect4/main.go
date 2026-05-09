@@ -147,18 +147,33 @@ func ParseFlags(args []string, stdout, stderr io.Writer, isTerm func() bool) (Ru
 	return cfg, false, nil
 }
 
-func main() {
-	cfg, exit0, err := ParseFlags(os.Args, os.Stdout, os.Stderr, func() bool { return false })
-	if err != nil {
-		os.Exit(exitErrConfig)
+func isStdoutTerminal() bool {
+	if fi, err := os.Stdout.Stat(); err == nil {
+		return (fi.Mode() & os.ModeCharDevice) == os.ModeCharDevice
 	}
+	return false
+}
+
+// realMain contains the core application logic so it can be tested without
+// calling os.Exit. It returns an integer exit code: 0 for success, 1 for
+// runtime errors, and 2 for configuration or flag errors.
+func realMain(args []string, in io.Reader, out, errOut io.Writer, isTerm func() bool) int {
+	cfg, exit0, err := ParseFlags(args, out, errOut, isTerm)
 	if exit0 {
-		os.Exit(0)
+		return 0
+	}
+	if err != nil {
+		return exitErrConfig
 	}
 
-	runner := NewGameRunner(cfg, os.Stdin, os.Stdout)
+	runner := NewGameRunner(cfg, in, out)
 	if err := runner.Run(); err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		_, _ = fmt.Fprintln(errOut, err)
+		return 1
 	}
+	return 0
+}
+
+func main() {
+	os.Exit(realMain(os.Args, os.Stdin, os.Stdout, os.Stderr, isStdoutTerminal))
 }
