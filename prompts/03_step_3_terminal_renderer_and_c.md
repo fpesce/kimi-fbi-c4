@@ -1,2 +1,0 @@
-# Step 3: Terminal Renderer and Color Support
-Implement the cmd/connect4 rendering layer: ASCII board grid generation with 6 rows and 7 columns, column headers 1–7, empty / X / O cell tokens, turn headers, move announcements, victory banners, and draw banners. Implement ANSI color support with bright blue for Player 1, bright yellow for Player 2, bold banners, and red errors; respect --color, --no-color, and TTY detection; always provide a monochrome fallback.
