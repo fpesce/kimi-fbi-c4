@@ -22,6 +22,8 @@ const (
 // to choose moves for a Connect Four game.
 type Engine struct {
 	MaxDepth int
+	// MoveFunc is an optional override used by tests to stub ChooseMove.
+	MoveFunc func(connect4.Reader) (int, error)
 	// nodesExplored is incremented on each alphabeta call; for test instrumentation only.
 	nodesExplored int64
 }
@@ -30,6 +32,9 @@ type Engine struct {
 // configured MaxDepth. It returns an error if the engine is not
 // configured or the provided Reader is nil.
 func (e *Engine) ChooseMove(r connect4.Reader) (int, error) {
+	if e.MoveFunc != nil {
+		return e.MoveFunc(r)
+	}
 	if e.MaxDepth <= 0 {
 		return 0, errors.New("ai: MaxDepth must be > 0")
 	}
@@ -175,12 +180,12 @@ func validMoves(grid [aiBoardRows][aiBoardCols]connect4.Player) []int {
 // or None if the game is a draw, and a boolean that is true when the
 // game is over.
 func isTerminal(grid [aiBoardRows][aiBoardCols]connect4.Player) (connect4.Player, bool) {
+	if len(validMoves(grid)) == 0 {
+		return connect4.None, true
+	}
 	w := winner(grid)
 	if w != connect4.None {
 		return w, true
-	}
-	if len(validMoves(grid)) == 0 {
-		return connect4.None, true
 	}
 	return connect4.None, false
 }
@@ -332,7 +337,16 @@ func evaluateHeuristic(grid [aiBoardRows][aiBoardCols]connect4.Player, player co
 
 	opp := opponent(player)
 
-	score := scorePlayerDirection(grid, deltaNone, deltaDown, player, opp)
+	score := 0
+	const centerDivisor = 2
+	centerCol := aiBoardCols / centerDivisor
+	for r := deltaNone; r < aiBoardRows; r++ {
+		if grid[r][centerCol] != opp {
+			score++
+		}
+	}
+
+	score += scorePlayerDirection(grid, deltaNone, deltaDown, player, opp)
 	if score == winScore {
 		return winScore
 	}

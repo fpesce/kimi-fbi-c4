@@ -84,7 +84,7 @@ func (s *Scanner) ReadColumn() (int, error) {
 	line, err := s.readLine()
 	if err != nil {
 		if errors.Is(err, io.EOF) {
-			return 0, fmt.Errorf("input closed, game over")
+			return 0, fmt.Errorf("input closed. game over: %w", io.EOF)
 		}
 		return 0, err
 	}
@@ -95,10 +95,10 @@ func (s *Scanner) ReadColumn() (int, error) {
 	}
 	n, err := strconv.Atoi(line)
 	if err != nil {
-		return 0, fmt.Errorf(`invalid input: "%s", enter a number 1–7, or 'q' to quit`, line)
+		return 0, fmt.Errorf("invalid input: \"%s\". enter a number 1–7, or 'q' to quit", line)
 	}
 	if n < minColumn || n > maxColumn {
-		return 0, fmt.Errorf("column must be between 1 and 7")
+		return 0, fmt.Errorf("column must be between %d and %d", minColumn, maxColumn)
 	}
 	return n - 1, nil
 }

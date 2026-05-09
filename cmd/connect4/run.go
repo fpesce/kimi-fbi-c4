@@ -242,7 +242,7 @@ func (gr *GameRunner) runAITurn(turnNum int) error {
 		if _, werr := fmt.Fprintf(gr.output, "AI failed to choose a move: %v. Exiting.\n", err); werr != nil {
 			return fmt.Errorf("write ai failure: %w", werr)
 		}
-		return fmt.Errorf("ai choose move: %w", err)
+		return fmt.Errorf("%w", err)
 	}
 
 	if gr.config.Verbose {
@@ -414,6 +414,9 @@ func run(stdin io.Reader, stdout, stderr io.Writer, args []string) int {
 
 	gr := NewGameRunner(cfg, stdin, stdout)
 	if err := gr.Run(); err != nil {
+		if _, werr := fmt.Fprintf(stderr, "AI failed to choose a move: %v. Exiting.\n", err); werr != nil {
+			return 1
+		}
 		return 1
 	}
 	return 0

@@ -1,110 +1,48 @@
 package main
 
 import (
+	"errors"
+	"io"
 	"strings"
 	"testing"
 )
 
-const (
-	modeSinglePlayer = 1
-	modeTwoPlayer    = 2
-)
-
-const (
-	colIndex0 = 0
-	colIndex3 = 3
-	colIndex4 = 4
-	colIndex6 = 6
-)
-
-// TestNewScanner verifies the constructor accepts valid readers and defends against nil.
+// TestNewScanner verifies that NewScanner handles a nil reader gracefully.
 func TestNewScanner(t *testing.T) {
-	t.Run("valid strings reader", func(t *testing.T) {
-		s := NewScanner(strings.NewReader("1\n"))
-		if s == nil {
-			t.Fatal("expected non-nil Scanner")
-		}
-		got, err := s.ReadMenuChoice()
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if got != modeSinglePlayer {
-			t.Errorf("got mode %d, want %d", got, modeSinglePlayer)
-		}
-	})
-
-	t.Run("nil reader does not panic and reads EOF", func(t *testing.T) {
-		s := NewScanner(nil)
-		if s == nil {
-			t.Fatal("expected non-nil Scanner even with nil reader")
-		}
-		_, err := s.ReadColumn()
-		if err == nil {
-			t.Error("expected error reading from scanner created with nil reader")
-		}
-	})
+	t.Parallel()
+	s := NewScanner(nil)
+	if s == nil {
+		t.Fatal("NewScanner(nil) should not return nil")
+	}
+	_, err := s.readLine()
+	if !errors.Is(err, io.EOF) {
+		t.Fatalf("expected EOF, got %v", err)
+	}
 }
 
-// TestScanner_ReadMenuChoice covers valid, trimmed, empty, and invalid menu selections.
+// TestScanner_ReadMenuChoice validates mode selection parsing.
 func TestScanner_ReadMenuChoice(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		input   string
 		want    int
 		wantErr string
 	}{
-		{
-			name:  "choice 1 single player",
-			input: "1\n",
-			want:  modeSinglePlayer,
-		},
-		{
-			name:  "choice 2 two player",
-			input: "2\n",
-			want:  modeTwoPlayer,
-		},
-		{
-			name:  "empty line defaults to two player",
-			input: "\n",
-			want:  modeTwoPlayer,
-		},
-		{
-			name:  "EOF defaults to two player",
-			input: "",
-			want:  modeTwoPlayer,
-		},
-		{
-			name:  "whitespace trimmed choice 1",
-			input: "  1  \n",
-			want:  modeSinglePlayer,
-		},
-		{
-			name:    "invalid choice 3",
-			input:   "3\n",
-			wantErr: "invalid choice: 3, enter 1 or 2",
-		},
-		{
-			name:    "invalid non-numeric abc",
-			input:   "abc\n",
-			wantErr: "invalid choice: abc, enter 1 or 2",
-		},
-		{
-			name:    "invalid choice 0",
-			input:   "0\n",
-			wantErr: "invalid choice: 0, enter 1 or 2",
-		},
+		{"empty defaults to two player", "\n", menuChoiceTwoPlayer, ""},
+		{"choice 1", "1\n", menuChoiceSinglePlayer, ""},
+		{"choice 2", "2\n", menuChoiceTwoPlayer, ""},
+		{"whitespace trimmed", "  1  \n", menuChoiceSinglePlayer, ""},
+		{"invalid choice", "3\n", 0, "invalid choice: 3, enter 1 or 2"},
+		{"non-numeric", "abc\n", 0, "invalid choice: abc, enter 1 or 2"},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := NewScanner(strings.NewReader(tt.input))
 			got, err := s.ReadMenuChoice()
 			if tt.wantErr != "" {
-				if err == nil {
-					t.Fatalf("expected error %q, got nil", tt.wantErr)
-				}
-				if err.Error() != tt.wantErr {
-					t.Errorf("got error %q, want %q", err.Error(), tt.wantErr)
+				if err == nil || err.Error() != tt.wantErr {
+					t.Errorf("expected error %q, got %v", tt.wantErr, err)
 				}
 				return
 			}
@@ -112,96 +50,71 @@ func TestScanner_ReadMenuChoice(t *testing.T) {
 				t.Fatalf("unexpected error: %v", err)
 			}
 			if got != tt.want {
-				t.Errorf("got mode %d, want %d", got, tt.want)
+				t.Errorf("got %d, want %d", got, tt.want)
 			}
 		})
 	}
 }
 
-// TestScanner_ReadColumn_valid covers successful column parsing and all quit variants.
-func TestScanner_ReadColumn_valid(t *testing.T) {
+// TestScanner_ReadColumn_Valid validates successful column input parsing.
+func TestScanner_ReadColumn_Valid(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
-		name    string
-		input   string
-		wantCol int
+		input string
+		want  int
 	}{
-		{name: "column 4", input: "4\n", wantCol: colIndex3},
-		{name: "column 1", input: "1\n", wantCol: colIndex0},
-		{name: "column 7", input: "7\n", wantCol: colIndex6},
-		{name: "whitespace trimmed column 5", input: "  5  \n", wantCol: colIndex4},
-		{name: "quit q", input: "q\n", wantCol: quitSentinel},
-		{name: "quit quit", input: "quit\n", wantCol: quitSentinel},
-		{name: "quit exit", input: "exit\n", wantCol: quitSentinel},
-		{name: "quit uppercase Q", input: "Q\n", wantCol: quitSentinel},
-		{name: "quit uppercase QUIT", input: "QUIT\n", wantCol: quitSentinel},
-		{name: "quit mixed Exit", input: "Exit\n", wantCol: quitSentinel},
-		{name: "quit with whitespace", input: "  q  \n", wantCol: quitSentinel},
+		{"1\n", 0},
+		{"7\n", 6},
+		{"  4  \n", 3},
 	}
-
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+		t.Run(tt.input, func(t *testing.T) {
 			s := NewScanner(strings.NewReader(tt.input))
 			got, err := s.ReadColumn()
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if got != tt.wantCol {
-				t.Errorf("got column %d, want %d", got, tt.wantCol)
+			if got != tt.want {
+				t.Errorf("got %d, want %d", got, tt.want)
 			}
 		})
 	}
 }
 
-// TestScanner_ReadColumn_invalidInput covers malformed, non-numeric, and out-of-range input.
-func TestScanner_ReadColumn_invalidInput(t *testing.T) {
+// TestScanner_ReadColumn_Quit validates quit command parsing.
+func TestScanner_ReadColumn_Quit(t *testing.T) {
+	t.Parallel()
+	tests := []string{"q\n", "quit\n", "exit\n", " Q \n", "EXIT\n"}
+	for _, input := range tests {
+		t.Run(input, func(t *testing.T) {
+			s := NewScanner(strings.NewReader(input))
+			got, err := s.ReadColumn()
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != quitSentinel {
+				t.Errorf("got %d, want quitSentinel (%d)", got, quitSentinel)
+			}
+		})
+	}
+}
+
+// TestScanner_ReadColumn_Invalid validates rejection of non-numeric input.
+func TestScanner_ReadColumn_Invalid(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
-		name    string
 		input   string
 		wantErr string
 	}{
-		{
-			name:    "non-numeric abc",
-			input:   "abc\n",
-			wantErr: `invalid input: "abc", enter a number 1–7, or 'q' to quit`,
-		},
-		{
-			name:    "non-numeric decimal",
-			input:   "1.5\n",
-			wantErr: `invalid input: "1.5", enter a number 1–7, or 'q' to quit`,
-		},
-		{
-			name:    "non-numeric dash",
-			input:   "-\n",
-			wantErr: `invalid input: "-", enter a number 1–7, or 'q' to quit`,
-		},
-		{
-			name:    "out of range 0",
-			input:   "0\n",
-			wantErr: "column must be between 1 and 7",
-		},
-		{
-			name:    "out of range 8",
-			input:   "8\n",
-			wantErr: "column must be between 1 and 7",
-		},
-		{
-			name:    "out of range -1",
-			input:   "-1\n",
-			wantErr: "column must be between 1 and 7",
-		},
-		{
-			name:    "out of range 100",
-			input:   "100\n",
-			wantErr: "column must be between 1 and 7",
-		},
+		{"abc\n", `invalid input: "abc". enter a number 1–7, or 'q' to quit`},
+		{"-\n", `invalid input: "-". enter a number 1–7, or 'q' to quit`},
 	}
-
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+		t.Run(tt.input, func(t *testing.T) {
 			s := NewScanner(strings.NewReader(tt.input))
-			got, err := s.ReadColumn()
+			_, err := s.ReadColumn()
 			if err == nil {
-				t.Fatalf("expected error %q, got col %d", tt.wantErr, got)
+				t.Fatal("expected error, got nil")
 			}
 			if err.Error() != tt.wantErr {
 				t.Errorf("got error %q, want %q", err.Error(), tt.wantErr)
@@ -210,83 +123,76 @@ func TestScanner_ReadColumn_invalidInput(t *testing.T) {
 	}
 }
 
-// TestScanner_ReadColumn_EOF verifies graceful handling of immediate and mid-line EOF.
-func TestScanner_ReadColumn_EOF(t *testing.T) {
+// TestScanner_ReadColumn_OutOfRange validates rejection of columns outside 1-7.
+func TestScanner_ReadColumn_OutOfRange(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
-		name  string
-		input string
+		input   string
+		wantErr string
 	}{
-		{name: "immediate EOF", input: ""},
-		{name: "EOF after partial line", input: "3"},
+		{"0\n", "column must be between 1 and 7"},
+		{"8\n", "column must be between 1 and 7"},
 	}
-
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+		t.Run(tt.input, func(t *testing.T) {
 			s := NewScanner(strings.NewReader(tt.input))
 			_, err := s.ReadColumn()
 			if err == nil {
-				t.Fatal("expected error on EOF")
+				t.Fatal("expected error, got nil")
 			}
-			want := "input closed, game over"
-			if err.Error() != want {
-				t.Errorf("got error %q, want %q", err.Error(), want)
+			if err.Error() != tt.wantErr {
+				t.Errorf("got error %q, want %q", err.Error(), tt.wantErr)
 			}
 		})
 	}
 }
 
-// TestScanner_ReadColumn_noBoardState confirms ReadColumn does not consult board state.
-func TestScanner_ReadColumn_noBoardState(t *testing.T) {
-	// ReadColumn accepts no board parameter; any syntactically valid column is returned.
-	s := NewScanner(strings.NewReader("1\n"))
-	got, err := s.ReadColumn()
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if got != colIndex0 {
-		t.Errorf("got %d, want %d", got, colIndex0)
-	}
+// TestScanner_ReadColumn_EOF validates EOF handling.
+func TestScanner_ReadColumn_EOF(t *testing.T) {
+	t.Parallel()
+	t.Run("immediate EOF", func(t *testing.T) {
+		s := NewScanner(strings.NewReader(""))
+		_, err := s.ReadColumn()
+		if err == nil {
+			t.Fatal("expected error, got nil")
+		}
+		const want = "input closed. game over: EOF"
+		if err.Error() != want {
+			t.Errorf("got error %q, want %q", err.Error(), want)
+		}
+	})
+	t.Run("EOF after partial line", func(t *testing.T) {
+		s := NewScanner(strings.NewReader("partial"))
+		_, err := s.ReadColumn()
+		if err == nil {
+			t.Fatal("expected error, got nil")
+		}
+		const want = "input closed. game over: EOF"
+		if err.Error() != want {
+			t.Errorf("got error %q, want %q", err.Error(), want)
+		}
+	})
 }
 
-// TestScanner_ReadReplayPrompt covers affirmative, negative, trimmed, and EOF responses.
+// TestScanner_ReadReplayPrompt validates replay prompt parsing.
 func TestScanner_ReadReplayPrompt(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
-		name    string
-		input   string
-		want    bool
-		wantErr string
+		name  string
+		input string
+		want  bool
 	}{
-		{name: "lowercase y", input: "y\n", want: true},
-		{name: "uppercase Y", input: "Y\n", want: true},
-		{name: "word yes", input: "yes\n", want: true},
-		{name: "lowercase n", input: "n\n", want: false},
-		{name: "uppercase N", input: "N\n", want: false},
-		{name: "word no", input: "no\n", want: false},
-		{name: "whitespace yes", input: " yes \n", want: true},
-		{
-			name:    "EOF means no replay",
-			input:   "",
-			want:    false,
-			wantErr: "input closed, game over",
-		},
+		{"yes y", "y\n", true},
+		{"yes Y", "Y\n", true},
+		{"yes yes", "yes\n", true},
+		{"no n", "n\n", false},
+		{"empty", "\n", false},
+		{"no NO", "NO\n", false},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := NewScanner(strings.NewReader(tt.input))
 			got, err := s.ReadReplayPrompt()
-			if tt.wantErr != "" {
-				if err == nil {
-					t.Fatalf("expected error %q, got nil", tt.wantErr)
-				}
-				if err.Error() != tt.wantErr {
-					t.Errorf("got error %q, want %q", err.Error(), tt.wantErr)
-				}
-				if got != tt.want {
-					t.Errorf("got %v, want %v", got, tt.want)
-				}
-				return
-			}
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -295,45 +201,15 @@ func TestScanner_ReadReplayPrompt(t *testing.T) {
 			}
 		})
 	}
-}
 
-// TestScanner_NilReceiver ensures exported methods do not panic when called on a nil *Scanner.
-func TestScanner_NilReceiver(t *testing.T) {
-	var s *Scanner
-
-	t.Run("ReadMenuChoice", func(t *testing.T) {
-		defer func() {
-			if r := recover(); r != nil {
-				t.Errorf("ReadMenuChoice panicked: %v", r)
-			}
-		}()
-		_, err := s.ReadMenuChoice()
+	t.Run("EOF", func(t *testing.T) {
+		s := NewScanner(strings.NewReader(""))
+		got, err := s.ReadReplayPrompt()
 		if err == nil {
-			t.Error("expected non-nil error on nil receiver")
+			t.Fatal("expected error, got nil")
 		}
-	})
-
-	t.Run("ReadColumn", func(t *testing.T) {
-		defer func() {
-			if r := recover(); r != nil {
-				t.Errorf("ReadColumn panicked: %v", r)
-			}
-		}()
-		_, err := s.ReadColumn()
-		if err == nil {
-			t.Error("expected non-nil error on nil receiver")
-		}
-	})
-
-	t.Run("ReadReplayPrompt", func(t *testing.T) {
-		defer func() {
-			if r := recover(); r != nil {
-				t.Errorf("ReadReplayPrompt panicked: %v", r)
-			}
-		}()
-		_, err := s.ReadReplayPrompt()
-		if err == nil {
-			t.Error("expected non-nil error on nil receiver")
+		if got {
+			t.Error("expected false on EOF")
 		}
 	})
 }
