@@ -10,6 +10,45 @@ import (
 	"strings"
 )
 
+const (
+	defaultSearchDepth = 5
+	minSearchDepth     = 1
+	maxSearchDepth     = 10
+	exitErrConfig      = 2
+)
+
+const helpText = `Usage: connect4 [options]
+
+Play Connect Four in your terminal.
+
+Options:
+  --help          Show this help message and exit
+  --version       Show version and exit
+  --ai            Start single-player game vs AI
+  --depth int     AI search depth (default 5, range 1-10)
+  --verbose       Show AI evaluation details
+  --color         Force color output
+  --no-color      Disable color output
+
+Rules:
+  - The board has 6 rows and 7 columns
+  - Players alternate dropping discs into columns 1-7
+  - Discs fall to the lowest empty space in a column
+  - First player to connect four in a row wins
+  - The match is a draw if the board fills completely
+
+Controls:
+  Enter 1-7 to choose a column
+  'q', 'quit', or 'exit' to abandon the match
+
+Examples:
+  connect4              # Interactive mode selection
+  connect4 --ai         # Play against AI at default depth
+  connect4 --ai --depth 7 --verbose
+`
+
+const continueCode = -1
+
 // newEngine constructs an AI engine with the given search depth. It is
 // overridable so tests can observe or stub engine creation.
 //
